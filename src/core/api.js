@@ -16,9 +16,9 @@ export function repository(resource,seed=[]){
     async save(row){
       let item;
       if(!demo)item=await request('/admin/'+resource+(row.id?'/'+encodeURIComponent(row.id):''),row.id?'PATCH':'POST',Object.fromEntries(Object.entries(row).filter(([name])=>name!=='id')));
-      else {const rows=read();item={...row,id:row.id||crypto.randomUUID()};write(row.id?rows.map(existing=>existing.id===row.id?item:existing):[...rows,item]);}
+      else {const rows=read();if(resource==='locations'){row={...row,name:String(row.name||'').trim()};if(rows.some(existing=>existing.id!==row.id&&existing.name.toLowerCase()===row.name.toLowerCase()))throw new Error('A location with this name already exists.');}item={...row,id:row.id||crypto.randomUUID()};write(row.id?rows.map(existing=>existing.id===row.id?item:existing):[...rows,item]);}
       changed();return item;
     },
-    async remove(id){if(!demo)await request('/admin/'+resource+'/'+encodeURIComponent(id),'DELETE');else write(read().filter(row=>row.id!==id));changed();}
+    async remove(id){if(!demo)await request('/admin/'+resource+'/'+encodeURIComponent(id),'DELETE');else {if(resource==='locations'){const [promoters,products]=await Promise.all([repository('promoters').list(),repository('products').list()]);if(promoters.some(promoter=>promoter.locationId===id)||products.some(product=>product.locationStocks?.some(location=>location.locationId===id&&location.stock>0)))throw new Error('This location is assigned to a promoter or has stock. Reassign those records before deleting it.');}write(read().filter(row=>row.id!==id));}changed();}
   };
 }

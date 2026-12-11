@@ -8,6 +8,8 @@ API mode is the default. Copy `.env.example` to `.env` to configure the API URL.
 
 The console signs in through `/api/v1/auth/login` and reads shared sales, products, promoters, and attendance data from the Java API. It allows admin edits to products and promoters. Sales and attendance are read-only. Admin credentials: `admin` / `demo1234`. Newly created promoter accounts use their employee ID and initial password `demo1234`.
 
+Manage kiosks in **Locations** first. Promoters select a location from this master list, and product stock is assigned against the same location IDs. Locations with promoter, stock, or presence history cannot be deleted.
+
 ## Issue candidate files
 
 Create products and a candidate profile with an assigned location. In **Promoters**, use **Export login CSV**, select the candidate and assigned products, and set a 4–200 character password. The download is a password-encrypted CSV envelope; give it and the password to the candidate. Candidate files require API mode.

@@ -82,6 +82,7 @@ export default function CrudPage({ config, onExportAccess }) {
   const [stockProduct, setStockProduct] = useState(null);
   const [stockValues, setStockValues] = useState([]);
   const [locationOptions, setLocationOptions] = useState([]);
+  const [locationError, setLocationError] = useState('');
 
   async function load() {
     setLoading(true);
@@ -104,8 +105,12 @@ export default function CrudPage({ config, onExportAccess }) {
     }
     let current = true;
     repository('locations', modules.locations.seed).list()
-      .then(locations => current && setLocationOptions(locations))
-      .catch(failure => current && setError(failure.message));
+      .then(locations => {
+        if (!current) return;
+        setLocationOptions(locations);
+        setLocationError('');
+      })
+      .catch(failure => current && setLocationError(failure.message));
     return () => { current = false; };
   }, [config.resource]);
 
@@ -181,7 +186,15 @@ export default function CrudPage({ config, onExportAccess }) {
     }
     setBusy(true);
     try {
-      await repo.save(modal.row);
+      const record = config.resource === 'products' && !modal.row.id
+        ? {
+            ...modal.row,
+            locationStocks: locationOptions.map(location => ({ locationId: location.id, locationName: location.name, stock: 0 })),
+            stock: 0,
+            stockByLocation: locationOptions.map(location => `${location.name}: 0`).join(' · '),
+          }
+        : modal.row;
+      await repo.save(record);
       setModal(null);
       await load();
     } catch (e) {
@@ -291,7 +304,9 @@ export default function CrudPage({ config, onExportAccess }) {
       <h1>{config.title} <small>List</small></h1>
       <span>Home / {config.title}</span>
     </div>
-    {config.resource === 'products' && <div className="notice">Stock is maintained separately for each kiosk. Sale products are inactive until a selling price is entered; set each kiosk’s opening stock before issuing promoter access files.</div>}
+    {config.resource === 'locations' && <div className="notice">This is the shared kiosk master list. Promoters and product stock both use these locations, so choose from this list to keep assignments aligned. Locations in use cannot be deleted.</div>}
+    {config.resource === 'promoters' && <div className="notice">Choose the promoter’s kiosk from Locations. Product stock uses the same master list.</div>}
+    {config.resource === 'products' && <div className="notice">Stock is maintained separately for each location in the master list. Sale products are inactive until a selling price is entered; set each kiosk’s opening stock before issuing promoter access files.</div>}
     {protectedRecord && <div className="notice">Live transactional records are read-only until approved correction and reversal APIs are integrated.</div>}
     <section className="panel">
       <div className="toolbar">
@@ -362,10 +377,11 @@ export default function CrudPage({ config, onExportAccess }) {
         <header><h2>{modal.mode === 'new' ? 'New' : modal.mode === 'edit' ? 'Edit' : 'View'} {config.singular}</h2><button aria-label="Close" onClick={() => setModal(null)} disabled={busy}><X /></button></header>
         <form onSubmit={save}>
           <div className="formgrid">{config.fields.map((field) => <label key={field.key}>{field.label}{field.type === 'location'
-            ? <select required disabled={modal.mode === 'view' || !locationOptions.length} value={modal.row[field.key] ?? ''} onChange={(event) => setModal({ ...modal, row: { ...modal.row, [field.key]: event.target.value } })}>{!locationOptions.length&&<option value="">Create a location first</option>}{locationOptions.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select>
+            ? <select required disabled={modal.mode === 'view' || !locationOptions.length} value={modal.row[field.key] ?? ''} onChange={(event) => setModal({ ...modal, row: { ...modal.row, [field.key]: event.target.value } })}>{!locationOptions.length&&<option value="">{locationError ? 'Location list unavailable' : 'Create a location first'}</option>}{locationOptions.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select>
             : field.type === 'select'
             ? <select disabled={modal.mode === 'view'} value={modal.row[field.key] ?? ''} onChange={(event) => setModal({ ...modal, row: { ...modal.row, [field.key]: event.target.value } })}>{field.options.map((option) => <option key={option}>{option}</option>)}</select>
             : <input readOnly={modal.mode === 'view' || (config.resource === 'products' && field.key === 'stockByLocation')} required={!['departure', 'arrival', 'stockByLocation'].includes(field.key)} type={field.type} min={field.min ?? (field.type === 'number' ? 0 : undefined)} max={field.max} step={field.step ?? (field.type === 'number' ? 'any' : undefined)} value={config.resource === 'sales' && field.key === 'date' ? recordDate(modal.row) : config.resource === 'sales' && field.key === 'time' ? recordTime(modal.row) : modal.row[field.key] ?? ''} onChange={(event) => setModal({ ...modal, row: { ...modal.row, [field.key]: field.type === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value } })} />}</label>)}</div>
+          {locationError && <p className="error" role="alert">Unable to load kiosk locations: {locationError}</p>}
           {error && <p className="error">{error}</p>}
           <footer><button type="button" className="plain" onClick={() => setModal(null)} disabled={busy}>Close</button>{modal.mode !== 'view' && <button className="blue" disabled={busy}>{busy ? 'Saving…' : 'Save record'}</button>}</footer>
         </form>
@@ -377,6 +393,7 @@ export default function CrudPage({ config, onExportAccess }) {
         <form onSubmit={saveLocationStocks}>
           <div className="formgrid">{locationOptions.map((location, index) => <label key={location.id}>{location.name} stock<input required type="number" min="0" step="1" value={stockValues[index]?.stock ?? 0} onChange={(event) => setStockValues(values => values.map((value, valueIndex) => valueIndex === index ? { ...value, stock: Number(event.target.value) } : value))} /></label>)}</div>
           {!locationOptions.length && <p>Add a location in the Locations master list first.</p>}
+          {locationError && <p className="error" role="alert">Unable to load kiosk locations: {locationError}</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <footer><button type="button" className="plain" onClick={() => setStockProduct(null)} disabled={busy}>Cancel</button><button className="blue" disabled={busy || !stockValues.length}>{busy ? 'Saving…' : 'Save kiosk stock'}</button></footer>
         </form>
