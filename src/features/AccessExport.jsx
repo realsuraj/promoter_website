@@ -22,16 +22,16 @@ export default function AccessExport({candidate,revision,onClose}){
       const csv=[columns.join(','),columns.map(key=>`"${String(data[key]??'').replaceAll('"','""')}"`).join(',')].join('\r\n');
       const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
       const anchor=document.createElement('a');anchor.href=url;anchor.download='promoter-'+candidate.employeeCode+'.csv';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-      setPassword('');setConfirm('');setSuccess('Login file downloaded. Give the promoter this file and its password to sign in offline.');
+      setPassword('');setConfirm('');setSuccess('Login CSV downloaded. Give the promoter this CSV and its password to sign in offline.');
     }catch(failure){setError(failure.message);}finally{setBusy(false);}
   }
   return <div className="overlay" onClick={()=>!busy&&onClose()}>
     <section className="dialog access-export-dialog" role="dialog" aria-modal="true" aria-labelledby="access-export-title" onClick={event=>event.stopPropagation()}>
       <header><h2 id="access-export-title">Export login CSV</h2><button type="button" aria-label="Close" onClick={onClose} disabled={busy}><X/></button></header>
       <div className="access-export-body">
-        <p>Create a password-protected login file for this promoter’s offline mobile access.</p>
+        <p>Create a password-protected login CSV for this promoter’s offline mobile access.</p>
         <div className="access-candidate"><strong>{candidate.name}</strong><span>{candidate.employeeCode}</span></div>
-        {demo?<p className="notice">Login files require a connected Java API.</p>:<form onSubmit={submit}>
+        {demo?<p className="notice">Login CSVs require a connected Java API.</p>:<form onSubmit={submit}>
           <div className="accessfields">
             <label>File password<input required type="password" minLength={4} maxLength={200} autoComplete="new-password" value={password} disabled={busy} onChange={event=>setPassword(event.target.value)}/></label>
             <label>Confirm password<input required type="password" minLength={4} maxLength={200} autoComplete="new-password" value={confirm} disabled={busy} onChange={event=>setConfirm(event.target.value)}/></label>
