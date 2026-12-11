@@ -4,6 +4,7 @@ import {
   ChevronRight, RefreshCw, KeyRound,
 } from 'lucide-react';
 import { repository, demo, updateProductLocationStocks } from '../core/api.js';
+import { modules } from '../features/modules.js';
 
 const today = () => {
   const date = new Date();
@@ -80,6 +81,7 @@ export default function CrudPage({ config, onExportAccess }) {
   const [loading, setLoading] = useState(true);
   const [stockProduct, setStockProduct] = useState(null);
   const [stockValues, setStockValues] = useState([]);
+  const [locationOptions, setLocationOptions] = useState([]);
 
   async function load() {
     setLoading(true);
@@ -94,6 +96,18 @@ export default function CrudPage({ config, onExportAccess }) {
   }
 
   useEffect(() => { load(); }, [repo]);
+
+  useEffect(() => {
+    if (!['products', 'promoters'].includes(config.resource)) {
+      setLocationOptions([]);
+      return undefined;
+    }
+    let current = true;
+    repository('locations', modules.locations.seed).list()
+      .then(locations => current && setLocationOptions(locations))
+      .catch(failure => current && setError(failure.message));
+    return () => { current = false; };
+  }, [config.resource]);
 
   const filtered = useMemo(() => {
     const result = rows.filter((row) =>
@@ -151,6 +165,7 @@ export default function CrudPage({ config, onExportAccess }) {
             field.type === 'select'
               ? field.options[0]
             : field.key === 'geofenceRadiusMeters' ? 10
+              : field.key === 'locationId' ? (locationOptions[0]?.id || '')
               : config.resource === 'products' && field.key === 'price' ? 0
                 : '',
           ])),
@@ -181,7 +196,14 @@ export default function CrudPage({ config, onExportAccess }) {
     setBusy(true);
     setError('');
     try {
-      await updateProductLocationStocks(stockProduct, stockValues);
+      const stockLocations = locationOptions.map(location => ({
+        locationId: location.id,
+        locationName: location.name,
+        stock: stockValues.find(value => value.locationId === location.id)?.stock ?? 0,
+      }));
+      const unassigned = stockProduct.locationStocks?.find(location => location.locationId === '__unassigned__');
+      if (unassigned) stockLocations.push(unassigned);
+      await updateProductLocationStocks({ ...stockProduct, locationStocks: stockLocations }, stockValues);
       setStockProduct(null);
       await load();
     } catch (e) {
@@ -226,7 +248,8 @@ export default function CrudPage({ config, onExportAccess }) {
         config.fields.map((field) => escape(
           config.resource === 'sales' && field.key === 'date' ? displayDate(row)
             : config.resource === 'sales' && field.key === 'time' ? displayTime(row)
-              : row[field.key],
+              : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId
+                : row[field.key],
         )).join(','),
       ),
     ].join('\n');
@@ -316,10 +339,10 @@ export default function CrudPage({ config, onExportAccess }) {
           {visible.map((row, index) => <tr key={row.id} className={selected.includes(row.id) ? 'selected' : ''}>
             <td><input aria-label={`Select row ${index + 1}`} type="checkbox" checked={selected.includes(row.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} /></td>
             <td>{(current - 1) * size + index + 1}</td>
-            {config.fields.map((field) => <td key={field.key}>{field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 5 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 5)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : row[field.key] ?? '—'}</td>)}
+            {config.fields.map((field) => <td key={field.key}>{field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 5 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 5)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
             <td><div className="actions">
               <button title="View" aria-label="View" onClick={() => open('view', row)}><Eye /></button>
-              {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} onClick={() => { setStockProduct(row); setStockValues((row.locationStocks || []).map(location => ({ locationId: location.locationId, stock: location.stock }))); setError(''); }}><Warehouse /></button>}
+              {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} onClick={() => { setStockProduct(row); setStockValues(locationOptions.map(location => ({ locationId: location.id, stock: row.locationStocks?.find(stock => stock.locationId === location.id)?.stock ?? 0 }))); setError(''); }}><Warehouse /></button>}
               {onExportAccess && !demo && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}
               {!protectedRecord && <><button title="Edit" aria-label="Edit" onClick={() => open('edit', row)}><Pencil /></button><button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button></>}
             </div></td>
@@ -338,7 +361,9 @@ export default function CrudPage({ config, onExportAccess }) {
       <section className="dialog" role="dialog" aria-modal="true" aria-label={config.singular} onClick={(event) => event.stopPropagation()}>
         <header><h2>{modal.mode === 'new' ? 'New' : modal.mode === 'edit' ? 'Edit' : 'View'} {config.singular}</h2><button aria-label="Close" onClick={() => setModal(null)} disabled={busy}><X /></button></header>
         <form onSubmit={save}>
-          <div className="formgrid">{config.fields.map((field) => <label key={field.key}>{field.label}{field.type === 'select'
+          <div className="formgrid">{config.fields.map((field) => <label key={field.key}>{field.label}{field.type === 'location'
+            ? <select required disabled={modal.mode === 'view' || !locationOptions.length} value={modal.row[field.key] ?? ''} onChange={(event) => setModal({ ...modal, row: { ...modal.row, [field.key]: event.target.value } })}>{!locationOptions.length&&<option value="">Create a location first</option>}{locationOptions.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select>
+            : field.type === 'select'
             ? <select disabled={modal.mode === 'view'} value={modal.row[field.key] ?? ''} onChange={(event) => setModal({ ...modal, row: { ...modal.row, [field.key]: event.target.value } })}>{field.options.map((option) => <option key={option}>{option}</option>)}</select>
             : <input readOnly={modal.mode === 'view' || (config.resource === 'products' && field.key === 'stockByLocation')} required={!['departure', 'arrival', 'stockByLocation'].includes(field.key)} type={field.type} min={field.min ?? (field.type === 'number' ? 0 : undefined)} max={field.max} step={field.step ?? (field.type === 'number' ? 'any' : undefined)} value={config.resource === 'sales' && field.key === 'date' ? recordDate(modal.row) : config.resource === 'sales' && field.key === 'time' ? recordTime(modal.row) : modal.row[field.key] ?? ''} onChange={(event) => setModal({ ...modal, row: { ...modal.row, [field.key]: field.type === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value } })} />}</label>)}</div>
           {error && <p className="error">{error}</p>}
@@ -350,8 +375,8 @@ export default function CrudPage({ config, onExportAccess }) {
       <section className="dialog" role="dialog" aria-modal="true" aria-label={`Kiosk stock for ${stockProduct.name}`} onClick={(event) => event.stopPropagation()}>
         <header><h2>Kiosk stock · {stockProduct.name}</h2><button aria-label="Close" onClick={() => setStockProduct(null)} disabled={busy}><X /></button></header>
         <form onSubmit={saveLocationStocks}>
-          <div className="formgrid">{(stockProduct.locationStocks || []).map((location, index) => <label key={location.locationId}>{location.locationName} stock<input required type="number" min="0" step="1" value={stockValues[index]?.stock ?? 0} onChange={(event) => setStockValues(values => values.map((value, valueIndex) => valueIndex === index ? { ...value, stock: Number(event.target.value) } : value))} /></label>)}</div>
-          {!stockProduct.locationStocks?.length && <p>No promoter kiosks have been configured yet.</p>}
+          <div className="formgrid">{locationOptions.map((location, index) => <label key={location.id}>{location.name} stock<input required type="number" min="0" step="1" value={stockValues[index]?.stock ?? 0} onChange={(event) => setStockValues(values => values.map((value, valueIndex) => valueIndex === index ? { ...value, stock: Number(event.target.value) } : value))} /></label>)}</div>
+          {!locationOptions.length && <p>Add a location in the Locations master list first.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <footer><button type="button" className="plain" onClick={() => setStockProduct(null)} disabled={busy}>Cancel</button><button className="blue" disabled={busy || !stockValues.length}>{busy ? 'Saving…' : 'Save kiosk stock'}</button></footer>
         </form>
