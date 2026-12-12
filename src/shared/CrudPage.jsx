@@ -162,6 +162,20 @@ export default function CrudPage({ config, onExportAccess }) {
     }
   }
 
+  async function togglePromoterStatus(row) {
+    if (busy || config.resource !== 'promoters') return;
+    setBusy(true);
+    setError('');
+    try {
+      await repo.save({ ...row, status: row.status === 'Active' ? 'Inactive' : 'Active' });
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   useEffect(() => { load(); }, [repo]);
 
   useEffect(() => {
@@ -323,6 +337,11 @@ export default function CrudPage({ config, onExportAccess }) {
     if (busy) return;
     const requested = [...new Set(ids)];
     if (!requested.length) return;
+    if (config.resource === 'locations') {
+      const locationNames = requested.map(id => rows.find(row => row.id === id)?.name || 'this location');
+      if (!window.confirm(`Deleting ${locationNames.join(', ')} will unlink promoter assignments, move any stock to Unassigned, and keep saved location names in history. Continue?`)) return;
+      if (!window.confirm(`Are you sure you want to delete ${requested.length} location(s)? This cannot be undone.`)) return;
+    }
     let productChildrenToDelink = [];
     if (config.resource === 'products') {
       const parentIds = new Set(requested.filter(id => rows.some(row => row.id === id && productRole(row) === 'PARENT')));
@@ -332,7 +351,10 @@ export default function CrudPage({ config, onExportAccess }) {
         if (!window.confirm(`Delink ${productChildrenToDelink.length} child product(s) from ${parentNames.join(', ')}? Their other parent links will stay.`)) return;
       }
     }
-    if (!productChildrenToDelink.length && !window.confirm(`Delete ${requested.length} record(s)?`)) return;
+    const deletePrompt = config.resource === 'sales'
+      ? `Delete ${requested.length} sale record(s)? Confirmed sales will be removed from reports and their quantities restored to the recorded kiosk. Older sales without a recorded kiosk cannot be deleted.`
+      : `Delete ${requested.length} record(s)?`;
+    if (config.resource !== 'locations' && !productChildrenToDelink.length && !window.confirm(deletePrompt)) return;
     // Remove selected dependent products before their selected price sources.
     // If a dependent cannot be removed, the source remains protected by the API.
     if (config.resource === 'products') requested.sort((a, b) =>
@@ -470,7 +492,7 @@ export default function CrudPage({ config, onExportAccess }) {
         {field.options.map(option => <option key={option}>{option}</option>)}
       </select>
       : <input readOnly={readOnly || (config.resource === 'products' && field.key === 'stockByLocation')}
-        required={!['departure', 'arrival', 'stockByLocation', 'imageUrl'].includes(field.key)} type={field.type}
+        required={!['departure', 'arrival', 'stockByLocation', 'imageUrl', 'latitude', 'longitude'].includes(field.key)} type={field.type}
         min={field.min ?? (field.type === 'number' ? 0 : undefined)} max={field.max} step={field.step ?? (field.type === 'number' ? 'any' : undefined)}
         value={config.resource === 'sales' && field.key === 'date' ? recordDate(modal.row) : config.resource === 'sales' && field.key === 'time' ? recordTime(modal.row) : modal.row[field.key] ?? ''}
         onChange={event => setModal({ ...modal, row: { ...modal.row, [field.key]: field.type === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value } })} />}
@@ -483,10 +505,10 @@ export default function CrudPage({ config, onExportAccess }) {
       <h1>{config.title} <small>List</small></h1>
       <span>Home / {config.title}</span>
     </div>
-    {config.resource === 'locations' && <div className="notice">This is the shared kiosk master list. Promoters and product stock both use these locations, so choose from this list to keep assignments aligned. Locations in use cannot be deleted.</div>}
+    {config.resource === 'locations' && <div className="notice">This is the shared kiosk master list. Deleting a location unlinks promoter assignments, moves its stock to Unassigned, and keeps saved location names in history.</div>}
     {config.resource === 'promoters' && <div className="notice">Choose the promoter’s kiosk from Locations. Product stock uses the same master list.</div>}
     {config.resource === 'products' && <div className="notice">Choose Parent or Child. Parents have a name, image, total price and total quantity. Children have a name and image and can link to multiple parents. Kiosk stock is managed separately.</div>}
-    {protectedRecord && <div className="notice">Live transactional records are read-only until approved correction and reversal APIs are integrated.</div>}
+    {protectedRecord && <div className="notice">{config.resource === 'sales' ? 'Sales cannot be edited. Deleting a confirmed sale restores its items to the original kiosk and removes it from reports. Older sales without a saved kiosk stay protected because their stock location cannot be verified.' : 'Live attendance records are read-only.'}</div>}
     <section className="panel">
       <div className="toolbar">
         {!protectedRecord && <button className="green" onClick={() => open('new')}><Plus />New</button>}
@@ -502,6 +524,7 @@ export default function CrudPage({ config, onExportAccess }) {
           </select>
         </label>}
         {selected.length > 0 && !protectedRecord && <button className="red" disabled={busy} onClick={() => remove(selected)}><Trash2 />{selected.length} selected · Delete</button>}
+        {selected.length > 0 && config.resource === 'sales' && <button className="red" disabled={busy} onClick={() => remove(selected)}><Trash2 />{selected.length} selected · Delete</button>}
         <button className="blue" onClick={() => setFilter(!filter)}><Filter />Filter</button>
         <button className="plain" onClick={load}><RefreshCw />Refresh</button>
         <div className="spacer" />
@@ -552,12 +575,13 @@ export default function CrudPage({ config, onExportAccess }) {
           {visible.map((row, index) => <tr key={row.id} className={selected.includes(row.id) ? 'selected' : ''}>
             <td><input aria-label={`Select row ${index + 1}`} type="checkbox" checked={selected.includes(row.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} /></td>
             <td>{(current - 1) * size + index + 1}</td>
-            {tableFields.map((field) => <td key={field.key} className={config.resource === 'products' ? `catalog-col-${field.key}` : config.resource === 'sales' && field.key === 'product' ? 'sales-products-cell' : undefined}>{config.resource === 'products' ? <ProductTableCell product={row} field={field.key} onShowParents={setParentDetails} /> : config.resource === 'sales' && field.key === 'product' && Array.isArray(row.items) && row.items.length ? <SalesProductsCell sale={row} productsById={productsById} /> : field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 5 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 5)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
+            {tableFields.map((field) => <td key={field.key} className={config.resource === 'products' ? `catalog-col-${field.key}` : config.resource === 'sales' && field.key === 'product' ? 'sales-products-cell' : undefined}>{config.resource === 'products' ? <ProductTableCell product={row} field={field.key} onShowParents={setParentDetails} /> : config.resource === 'sales' && field.key === 'product' && Array.isArray(row.items) && row.items.length ? <SalesProductsCell sale={row} productsById={productsById} /> : config.resource === 'promoters' && field.key === 'status' ? <button type="button" className={`promoter-status-toggle ${row.status === 'Active' ? 'is-active' : 'is-inactive'}`} aria-pressed={row.status === 'Active'} aria-label={`Set ${row.name} ${row.status === 'Active' ? 'inactive' : 'active'}`} title="Click to change status" disabled={busy} onClick={() => togglePromoterStatus(row)}><span className="promoter-status-knob" aria-hidden="true" />{row.status}</button> : field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 5 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 5)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
             <td><div className="actions">
               <button title="View" aria-label="View" onClick={() => open('view', row)}><Eye /></button>
               {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => { setStockProduct(row); setStockLocationId(locationOptions[0]?.id || ''); setStockValues(locationOptions.map(location => ({ locationId: location.id, stock: row.locationStocks?.find(stock => stock.locationId === location.id)?.stock ?? 0 }))); setError(''); }}><Warehouse /></button>}
               {onExportAccess && !demo && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}
               {!protectedRecord && <><button title="Edit" aria-label="Edit" onClick={() => open('edit', row)}><Pencil /></button><button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button></>}
+              {config.resource === 'sales' && protectedRecord && <button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button>}
             </div></td>
           </tr>)}
           {!visible.length && <tr><td colSpan={tableFields.length + 3} className="empty">{loading ? 'Loading records…' : 'No records found'}</td></tr>}

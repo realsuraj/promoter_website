@@ -6,9 +6,9 @@ Start the Java service in `../java-backend`, then run `npm install` and `npm run
 
 API mode is the default. Copy `.env.example` to `.env` to configure the API URL. Set `VITE_DEMO_MODE=true` only to use local browser fixtures.
 
-The console signs in through `/api/v1/auth/login` and reads shared sales, products, promoters, and attendance data from the Java API. It allows admin edits to products and promoters. Sales and attendance are read-only. Admin credentials: `admin` / `demo1234`. Newly created promoter accounts use their employee ID and initial password `demo1234`.
+The console signs in through `/api/v1/auth/login` and reads shared sales, products, promoters, and attendance data from the Java API. It allows admin edits to products and promoters. Sales and attendance are read-only. Configure the initial administrator with `ADMIN_USERNAME` and `ADMIN_PASSWORD` in the Java backend environment. Newly created promoter accounts use their employee ID and initial password `demo1234`.
 
-Manage kiosks in **Locations** first. Promoters select a location from this master list, and product stock is assigned against the same location IDs. Locations with promoter, stock, or presence history cannot be deleted.
+Manage kiosks in **Locations** first. Promoters select a location from this master list, and product stock is assigned against the same location IDs. Deleting a location asks for two confirmations, unlinks promoter and history references, and moves its stock to **Unassigned**.
 
 ## Parent and child products
 
@@ -44,7 +44,7 @@ Demo products are initialized only when browser storage has no catalog; refreshi
 
 Create products and a candidate profile with an assigned location. In **Promoters**, use **Export login CSV**, select the candidate and assigned products, and set a 4–200 character password. The download is a password-encrypted CSV envelope; give it and the password to the candidate. Candidate files require API mode.
 
-For each promoter, set the kiosk latitude and longitude in the promoter form. The allowed distance defaults to 10 meters and can be changed there. The mobile app displays the assigned coordinates and requires the promoter to be inside that distance to enable location verification and check in.
+Kiosk latitude and longitude are optional in the promoter form. Set both coordinates to enable geofence-based location verification and check-in; without them, the promoter profile can still be saved, but location verification is unavailable. The allowed distance defaults to 10 meters and can be changed in the form.
 
 ## Import sales and presence
 

@@ -3,6 +3,8 @@ import { decorateProductPricing, prepareProductPricing, parentIdsFor, productRol
 export const demo = import.meta.env.VITE_DEMO_MODE === 'true';
 const base = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 let token = null;
+let refreshToken = null;
+let refreshInFlight = null;
 const normalizedMasterName = value => String(value || '').trim().replace(/\s+/g, ' ');
 const changed = () => window.dispatchEvent(new Event('kiosk-records-changed'));
 
@@ -20,7 +22,7 @@ function demoCategoryList(seed = []) {
   return rows;
 }
 
-export async function request(path, method = 'GET', body) {
+export async function request(path, method = 'GET', body, allowRefresh = true) {
   const multipart = body instanceof FormData;
   const response = await fetch(base + path, { method, credentials: 'include',
     headers: { Accept: 'application/json', ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
@@ -34,8 +36,20 @@ export async function request(path, method = 'GET', body) {
       data = { message: text.trim() };
     }
   }
+  if (response.status === 401 && allowRefresh && token && refreshToken && !path.startsWith('/auth/')) {
+    await renewSession();
+    return request(path, method, body, false);
+  }
   if (!response.ok) throw new Error(data?.message || 'Request failed (' + response.status + ')');
   return data;
+}
+
+async function renewSession() {
+  if (!refreshInFlight) refreshInFlight = request('/auth/refresh', 'POST', { refreshToken }, false)
+    .then(data => { token = data.accessToken; refreshToken = data.refreshToken; return data; })
+    .catch(error => { token = null; refreshToken = null; throw error; })
+    .finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
 }
 
 export async function importSales(files) {
@@ -66,11 +80,17 @@ export async function login(username, password) {
     return { name: 'Administrator' };
   }
   const data = await request('/auth/login', 'POST', { username, password });
+  if (data?.user?.role !== 'ADMIN') {
+    if (data?.refreshToken) await request('/auth/logout', 'POST', { refreshToken: data.refreshToken }, false);
+    throw new Error('This account does not have administrator access.');
+  }
   token = data.accessToken;
+  refreshToken = data.refreshToken;
   return data.user || { name: username };
 }
 export async function logout() {
-  try { if (!demo) await request('/auth/logout', 'POST'); } finally { token = null; }
+  try { if (!demo && refreshToken) await request('/auth/logout', 'POST', { refreshToken }, false); }
+  finally { token = null; refreshToken = null; }
 }
 
 export function repository(resource, seed = []) {
@@ -138,8 +158,22 @@ export function repository(resource, seed = []) {
           throw new Error('This parent has linked children. Remove those links or delete the children first.');
         if (resource === 'locations') {
           const [promoters, products] = await Promise.all([repository('promoters').list(), repository('products').list()]);
-          if (promoters.some(promoter => promoter.locationId === id) || products.some(product => product.locationStocks?.some(location => location.locationId === id && location.stock > 0)))
-            throw new Error('This location is assigned to a promoter or has stock. Reassign those records before deleting it.');
+          write(read().filter(row => row.id !== id));
+          localStorage.setItem('kiosk-demo-promoters', JSON.stringify(promoters.map(promoter => promoter.locationId === id
+            ? { ...promoter, locationId: '', location: '' } : promoter)));
+          localStorage.setItem('kiosk-demo-products', JSON.stringify(products.map(product => {
+            const removed = product.locationStocks?.filter(location => location.locationId === id) || [];
+            if (!removed.length) return product;
+            const movedStock = removed.reduce((sum, location) => sum + Number(location.stock || 0), 0);
+            const locationStocks = product.locationStocks.filter(location => location.locationId !== id);
+            const unassigned = locationStocks.find(location => location.locationId === '__unassigned__');
+            if (unassigned) unassigned.stock = Number(unassigned.stock || 0) + movedStock;
+            else locationStocks.push({ locationId: '__unassigned__', locationName: 'Unassigned', stock: movedStock });
+            return { ...product, locationStocks, stock: locationStocks.reduce((sum, location) => sum + Number(location.stock || 0), 0),
+              stockByLocation: locationStocks.map(location => location.locationName + ': ' + location.stock).join(' | ') };
+          })));
+          changed();
+          return;
         }
         write(read().filter(row => row.id !== id));
       }
