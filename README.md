@@ -10,6 +10,36 @@ The console signs in through `/api/v1/auth/login` and reads shared sales, produc
 
 Manage kiosks in **Locations** first. Promoters select a location from this master list, and product stock is assigned against the same location IDs. Locations with promoter, stock, or presence history cannot be deleted.
 
+## Parent and child products
+
+In **Products -> New / Edit**, choose **Parent** or **Child**.
+
+- **Parent:** name, image URL, total price and total quantity. Total quantity is the number of child units in that parent, separate from kiosk inventory stock.
+- **Child:** name and image URL, plus a multi-select list of parent products. A child has no separate price or quantity and can belong to multiple parents.
+- **Create parent** opens a small product-details popup while preserving the child draft. Saving the parent selects it for the child automatically.
+- Each parent's own total price and total quantity are displayed beside its checkbox and in the product table. Changes to a parent are reflected in linked children without copying prices into child records.
+- SKUs are generated automatically for new products. Optional category grouping and status controls are under **Category and administrative options**; there is no category-pricing step or hardcoded parent type.
+
+A child must link at least one existing parent. Self-links, duplicate links and links to other children are rejected. Parents with active children must stay active. A parent with linked children cannot be converted or deleted until those links are removed.
+
+Mobile catalogs include parents and children. Selecting parents in the login CSV export automatically includes their active linked children; the dialog shows the included children before download. The product CSV includes product IDs and parent IDs as well as both product kinds. Existing issued files keep their original catalog snapshots; export and import a fresh file to receive the parent/child catalog.
+
+Mobile sale entry shows parents first. Add opens that parent's children; the selected child count must equal the pack quantity multiplied by the parent's configured total quantity. Only the parent sets the price. Saving deducts inventory for the parent packs and their selected child products, and preserves the mix in sales exports and imports.
+
+### Categories and locations
+
+The optional Category dropdown uses a shared master with **Add new category...** inside the form; it has no sidebar entry. Existing category labels are preserved. Categories group products and do not set their prices.
+
+Promoter assignment and the kiosk-stock editor use the shared Location dropdown with **Add new location...**. Switching stock locations preserves edited quantities. The existing Locations page also has a selector for an existing location or the new-location form.
+
+Restart the Java backend and refresh the admin after updating. Startup applies the additive parent-role and total-quantity columns and preserves existing parent links.
+
+## Bulk deletion
+
+The selected-records Delete button attempts every selected record and reports both the deleted count and each blocked record's reason. Blocked records remain selected. Selected children are removed before their selected parents. Products with sales history and parents still linked to children remain protected.
+
+Demo products are initialized only when browser storage has no catalog; refreshing does not restore deleted products. The backend also seeds its catalog only on first initialization, preserving deletions across restarts.
+
 ## Issue candidate files
 
 Create products and a candidate profile with an assigned location. In **Promoters**, use **Export login CSV**, select the candidate and assigned products, and set a 4–200 character password. The download is a password-encrypted CSV envelope; give it and the password to the candidate. Candidate files require API mode.

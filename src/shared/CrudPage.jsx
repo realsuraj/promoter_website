@@ -1,10 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Plus, Filter, Download, Eye, Pencil, Trash2, X, ChevronLeft, Warehouse,
   ChevronRight, RefreshCw, KeyRound,
 } from 'lucide-react';
 import { repository, demo, updateProductLocationStocks } from '../core/api.js';
-import { modules } from '../features/modules.js';
+import { modules, categorySeeds } from '../features/modules.js';
+import MasterSelect from './MasterSelect.jsx';
+import useMasterList from './useMasterList.js';
+import ProductPricingFields from '../features/ProductPricingFields.jsx';
+import PriceSourceDialog from '../features/PriceSourceDialog.jsx';
+import { ProductTableCell, LinkedParentsDialog } from '../features/ProductTableCells.jsx';
+import { parentIdsFor, productRole, prepareProductPricing, productPricingValue } from '../features/productPricing.js';
+
 
 const today = () => {
   const date = new Date();
@@ -68,6 +75,7 @@ export default function CrudPage({ config, onExportAccess }) {
   const [rows, setRows] = useState([]);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
+  const [locationFilterId, setLocationFilterId] = useState('');
   const [salesFilters, setSalesFilters] = useState({ promoter: '', product: '', fromDate: '', toDate: '', minAmount: '', maxAmount: '', amountOrder: '' });
   const [filter, setFilter] = useState(false);
   const [selected, setSelected] = useState([]);
@@ -77,16 +85,34 @@ export default function CrudPage({ config, onExportAccess }) {
   const [modal, setModal] = useState(null);
   const [exportOptions, setExportOptions] = useState(null);
   const [error, setError] = useState('');
+  const [deleteResult, setDeleteResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [stockProduct, setStockProduct] = useState(null);
   const [stockValues, setStockValues] = useState([]);
-  const [locationOptions, setLocationOptions] = useState([]);
-  const [locationError, setLocationError] = useState('');
+  const [stockLocationId, setStockLocationId] = useState('');
+  const [masterEditors, setMasterEditors] = useState({});
+  const masterEditing = Object.values(masterEditors).some(Boolean);
+  const setMasterEditing = useCallback((editing, id = 'master') => setMasterEditors(current =>
+    current[id] === editing ? current : { ...current, [id]: editing }), []);
+  const [creatingParent, setCreatingParent] = useState(false);
+  const [parentDetails, setParentDetails] = useState(null);
+  const tableFields = config.resource === 'products' ? [
+    { key: 'name', label: 'Product' }, { key: 'role', label: 'Kind' },
+    { key: 'totalPrice', label: 'Price (₹)' }, { key: 'totalQuantity', label: 'Pack quantity' },
+    { key: 'parents', label: 'Linked parents' }, { key: 'stockByLocation', label: 'Kiosk stock' },
+    { key: 'status', label: 'Status' },
+  ] : config.fields;
+  const { options: locationOptions, error: locationError, loading: locationsLoading, create: createLocation } =
+    useMasterList('locations', modules.locations.seed, ['products', 'promoters'].includes(config.resource));
+  const { options: categoryOptions, error: categoryError, loading: categoriesLoading, create: createCategory } =
+    useMasterList('categories', categorySeeds, config.resource === 'products');
+
 
   async function load() {
     setLoading(true);
     setError('');
+    setDeleteResult(null);
     try {
       setRows(await repo.list());
     } catch (e) {
@@ -98,24 +124,9 @@ export default function CrudPage({ config, onExportAccess }) {
 
   useEffect(() => { load(); }, [repo]);
 
-  useEffect(() => {
-    if (!['products', 'promoters'].includes(config.resource)) {
-      setLocationOptions([]);
-      return undefined;
-    }
-    let current = true;
-    repository('locations', modules.locations.seed).list()
-      .then(locations => {
-        if (!current) return;
-        setLocationOptions(locations);
-        setLocationError('');
-      })
-      .catch(failure => current && setLocationError(failure.message));
-    return () => { current = false; };
-  }, [config.resource]);
-
   const filtered = useMemo(() => {
     const result = rows.filter((row) =>
+      (config.resource !== 'locations' || !locationFilterId || row.id === locationFilterId) &&
       (!status || row.status === status) &&
       (config.resource !== 'sales' || (
         (!salesFilters.promoter || row.promoter === salesFilters.promoter) &&
@@ -140,11 +151,12 @@ export default function CrudPage({ config, onExportAccess }) {
           ) * sort.dir,
         )
       : result;
-  }, [rows, query, status, sort, config.resource, salesFilters]);
+  }, [rows, query, status, sort, config.resource, salesFilters, locationFilterId]);
 
   function resetFilters() {
     setQuery('');
     setStatus('');
+    setLocationFilterId('');
     setSalesFilters({ promoter: '', product: '', fromDate: '', toDate: '', minAmount: '', maxAmount: '', amountOrder: '' });
     setSort(null);
     setPage(1);
@@ -161,39 +173,48 @@ export default function CrudPage({ config, onExportAccess }) {
   const protectedRecord = !demo && ['sales', 'attendance'].includes(config.resource);
 
   function open(mode, row) {
-    setModal({
-      mode,
-      row: row
+    setDeleteResult(null);
+    let draft = row
         ? { ...row }
         : Object.fromEntries(config.fields.map((field) => [
             field.key,
-            field.type === 'select'
+            field.key === 'shiftTimezone' ? 'Asia/Kolkata'
+            : field.key === 'shiftStartsAt' ? '09:00'
+            : field.key === 'shiftEndsAt' ? '18:00'
+            : field.type === 'select'
               ? field.options[0]
             : field.key === 'geofenceRadiusMeters' ? 10
               : field.key === 'locationId' ? (locationOptions[0]?.id || '')
               : config.resource === 'products' && field.key === 'price' ? 0
                 : '',
-          ])),
-    });
+          ]));
+    if (config.resource === 'products') {
+      const role = row ? productRole(row) : 'PARENT';
+      draft = { ...draft, role, pricingMode: role === 'CHILD' ? 'DEPENDENT' : 'FIXED',
+        name: row?.name || '', imageUrl: row?.imageUrl || '', status: row?.status || 'Active',
+        totalPrice: row ? row.totalPrice ?? row.price ?? '' : '', totalQuantity: row ? row.totalQuantity ?? 1 : '',
+        parentIds: row ? [...parentIdsFor(row)] : [] };
+    }
+    setCreatingParent(false);
+    setModal({ mode, row: draft });
     setError('');
   }
 
   async function save(event) {
     event.preventDefault();
-    if (config.resource === 'products' && modal.row.productType === 'SALE' && Number(modal.row.price) <= 0 && modal.row.status === 'Active') {
-      setError('Enter a selling price before activating a sale product.');
-      return;
-    }
+    if (busy || masterEditing) return;
+    setError('');
     setBusy(true);
     try {
-      const record = config.resource === 'products' && !modal.row.id
+      const draft = config.resource === 'products' ? prepareProductPricing(modal.row, rows) : modal.row;
+      const record = config.resource === 'products' && !draft.id
         ? {
-            ...modal.row,
+            ...draft,
             locationStocks: locationOptions.map(location => ({ locationId: location.id, locationName: location.name, stock: 0 })),
             stock: 0,
             stockByLocation: locationOptions.map(location => `${location.name}: 0`).join(' · '),
           }
-        : modal.row;
+        : draft;
       await repo.save(record);
       setModal(null);
       await load();
@@ -204,8 +225,29 @@ export default function CrudPage({ config, onExportAccess }) {
     }
   }
 
+  async function createParentForChild(draft) {
+    const prepared = prepareProductPricing({ ...draft, role: 'PARENT' }, rows);
+    const saved = await repo.save({ ...prepared, stock: 0,
+      locationStocks: locationOptions.map(location => ({ locationId: location.id, locationName: location.name, stock: 0 })),
+      stockByLocation: locationOptions.map(location => location.name + ': 0').join(' | ') });
+    setRows(currentRows => [...currentRows.filter(row => row.id !== saved.id), saved]);
+    setModal(current => current && ({ ...current, row: { ...current.row,
+      parentIds: [...new Set([...parentIdsFor(current.row), saved.id])] } }));
+    await load();
+    return saved;
+  }
+
   async function saveLocationStocks(event) {
     event.preventDefault();
+    if (busy || masterEditing) return;
+    if (!stockLocationId || !stockValues.length) {
+      setError('Select a kiosk/location or add a new one first.');
+      return;
+    }
+    if (stockValues.some(value => !Number.isInteger(value.stock) || value.stock < 0 || value.stock > 2147483647)) {
+      setError('Stock for every kiosk must be a whole number from 0 to 2,147,483,647.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -227,16 +269,36 @@ export default function CrudPage({ config, onExportAccess }) {
   }
 
   async function remove(ids) {
-    if (!window.confirm(`Delete ${ids.length} record(s)?`)) return;
+    if (busy) return;
+    const requested = [...new Set(ids)];
+    if (!requested.length || !window.confirm(`Delete ${requested.length} record(s)?`)) return;
+    // Remove selected dependent products before their selected price sources.
+    // If a dependent cannot be removed, the source remains protected by the API.
+    if (config.resource === 'products') requested.sort((a, b) =>
+      Number(rows.find(row => row.id === b)?.pricingMode === 'DEPENDENT') -
+      Number(rows.find(row => row.id === a)?.pricingMode === 'DEPENDENT'),
+    );
     setBusy(true);
+    setError('');
+    setDeleteResult(null);
+    const deleted = new Set();
+    const failures = [];
     try {
-      for (const id of ids) await repo.remove(id);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setSelected([]);
-      setBusy(false);
+      for (const id of requested) {
+        try {
+          await repo.remove(id);
+          deleted.add(id);
+        } catch (failure) {
+          const row = rows.find(record => record.id === id);
+          failures.push({ id, name: row?.name || row?.sku || row?.employeeCode || id, reason: failure.message });
+        }
+      }
       await load();
+      setSelected(currentSelection => currentSelection.filter(id => !deleted.has(id)));
+      if (deleted.has(locationFilterId)) setLocationFilterId('');
+      setDeleteResult({ total: requested.length, deleted: deleted.size, failures });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -255,11 +317,13 @@ export default function CrudPage({ config, onExportAccess }) {
           : time >= options.fromTime || time <= options.toTime;
       });
     }
+    const exportFields = config.resource === 'products' ? [...config.fields, { key: 'id', label: 'Product ID' }, { key: 'parentIds', label: 'Parent IDs' }] : config.fields;
     const csv = [
-      config.fields.map((field) => escape(field.label)).join(','),
+      exportFields.map((field) => escape(field.label)).join(','),
       ...exportRows.map((row) =>
-        config.fields.map((field) => escape(
-          config.resource === 'sales' && field.key === 'date' ? displayDate(row)
+        exportFields.map((field) => escape(
+          config.resource === 'products' ? productPricingValue(row, field.key)
+            : config.resource === 'sales' && field.key === 'date' ? displayDate(row)
             : config.resource === 'sales' && field.key === 'time' ? displayTime(row)
               : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId
                 : row[field.key],
@@ -299,6 +363,40 @@ export default function CrudPage({ config, onExportAccess }) {
     exportCsv(exportOptions);
   }
 
+  function renderRecordField(field) {
+    const readOnly = modal.mode === 'view' || busy;
+    if (field.type === 'category' || field.type === 'location') {
+      const category = field.type === 'category';
+      const options = category ? categoryOptions : locationOptions;
+      const selectedId = category
+        ? modal.row.categoryId || categoryOptions.find(option => option.name.toLowerCase() === String(modal.row.category || '').toLowerCase())?.id || ''
+        : modal.row.locationId || '';
+      return <MasterSelect key={field.key} label={field.label} singular={category ? 'category' : 'location'}
+        options={options} value={selectedId} disabled={readOnly}
+        loading={category ? categoriesLoading : locationsLoading} error={category ? categoryError : locationError}
+        required={!category} maxLength={category ? 120 : 160} onCreate={category ? createCategory : createLocation} onEditingChange={setMasterEditing}
+        onChange={(id, saved) => {
+          const choice = saved || options.find(option => option.id === id);
+          setModal(currentModal => currentModal && ({ ...currentModal, row: { ...currentModal.row,
+            ...(category ? { categoryId: id, category: choice?.name || '',
+              ...(id !== currentModal.row.categoryId ? { subcategoryId: '', subcategory: '' } : {}),
+            } : { locationId: id, location: choice?.name || '' }),
+          } }));
+        }} />;
+    }
+    return <label key={field.key}>{field.label}{field.type === 'select'
+      ? <select disabled={readOnly} value={modal.row[field.key] ?? ''} onChange={event => setModal({ ...modal, row: { ...modal.row, [field.key]: event.target.value } })}>
+        {field.options.map(option => <option key={option}>{option}</option>)}
+      </select>
+      : <input readOnly={readOnly || (config.resource === 'products' && field.key === 'stockByLocation')}
+        required={!['departure', 'arrival', 'stockByLocation', 'imageUrl'].includes(field.key)} type={field.type}
+        min={field.min ?? (field.type === 'number' ? 0 : undefined)} max={field.max} step={field.step ?? (field.type === 'number' ? 'any' : undefined)}
+        value={config.resource === 'sales' && field.key === 'date' ? recordDate(modal.row) : config.resource === 'sales' && field.key === 'time' ? recordTime(modal.row) : modal.row[field.key] ?? ''}
+        onChange={event => setModal({ ...modal, row: { ...modal.row, [field.key]: field.type === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value } })} />}
+      {config.resource === 'products' && field.key === 'imageUrl' && modal.row.imageUrl && <img className="product-image-preview" src={modal.row.imageUrl} alt={`${modal.row.name || 'Product'} preview`} />}
+    </label>;
+  }
+
   return <>
     <div className="pagehead">
       <h1>{config.title} <small>List</small></h1>
@@ -306,11 +404,22 @@ export default function CrudPage({ config, onExportAccess }) {
     </div>
     {config.resource === 'locations' && <div className="notice">This is the shared kiosk master list. Promoters and product stock both use these locations, so choose from this list to keep assignments aligned. Locations in use cannot be deleted.</div>}
     {config.resource === 'promoters' && <div className="notice">Choose the promoter’s kiosk from Locations. Product stock uses the same master list.</div>}
-    {config.resource === 'products' && <div className="notice">Stock is maintained separately for each location in the master list. Sale products are inactive until a selling price is entered; set each kiosk’s opening stock before issuing promoter access files.</div>}
+    {config.resource === 'products' && <div className="notice">Choose Parent or Child. Parents have a name, image, total price and total quantity. Children have a name and image and can link to multiple parents. Kiosk stock is managed separately.</div>}
     {protectedRecord && <div className="notice">Live transactional records are read-only until approved correction and reversal APIs are integrated.</div>}
     <section className="panel">
       <div className="toolbar">
         {!protectedRecord && <button className="green" onClick={() => open('new')}><Plus />New</button>}
+        {config.resource === 'locations' && <label className="location-picker">Location
+          <select aria-label="Select location" value={locationFilterId} disabled={busy || loading}
+            onChange={event => {
+              if (event.target.value === '__add_new__') { setLocationFilterId(''); open('new'); }
+              else { setLocationFilterId(event.target.value); setPage(1); }
+            }}>
+            <option value="">All locations</option>
+            {rows.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}
+            <option value="__add_new__">+ Add new location...</option>
+          </select>
+        </label>}
         {selected.length > 0 && !protectedRecord && <button className="red" disabled={busy} onClick={() => remove(selected)}><Trash2 />{selected.length} selected · Delete</button>}
         <button className="blue" onClick={() => setFilter(!filter)}><Filter />Filter</button>
         <button className="plain" onClick={load}><RefreshCw />Refresh</button>
@@ -343,26 +452,34 @@ export default function CrudPage({ config, onExportAccess }) {
         <button className="plain" onClick={resetFilters}>Reset</button>
       </div>}
       {error && <div role="alert" className="error">{error}</div>}
-      <div className="tablewrap"><table>
+      {deleteResult && <div className={`delete-result ${deleteResult.failures.length ? 'delete-partial' : 'delete-success'}`}
+        role={deleteResult.failures.length ? 'alert' : 'status'}>
+        <strong>Deleted {deleteResult.deleted} of {deleteResult.total} selected records.</strong>
+        {deleteResult.failures.length > 0 && <>
+          <p>{deleteResult.failures.length} could not be deleted and remain selected:</p>
+          <ul>{deleteResult.failures.map(failure => <li key={failure.id}><strong>{failure.name}:</strong> {failure.reason}</li>)}</ul>
+        </>}
+      </div>}
+      <div className="tablewrap"><table className={config.resource === 'products' ? 'catalog-table' : undefined}>
         <thead><tr>
           <th><input aria-label="Select all visible" type="checkbox" checked={visible.length > 0 && visible.every((row) => selected.includes(row.id))} onChange={(event) => setSelected(event.target.checked ? [...new Set([...selected, ...visible.map((row) => row.id)])] : selected.filter((id) => !visible.some((row) => row.id === id)))} /></th>
           <th>#</th>
-          {config.fields.map((field) => <th key={field.key}><button className="sort" onClick={() => { setSalesFilters((currentFilters) => ({ ...currentFilters, amountOrder: '' })); setSort({ key: field.key, dir: sort?.key === field.key ? -sort.dir : 1 }); }}>{field.label} <span>↕</span></button></th>)}
+          {tableFields.map((field) => <th key={field.key}><button className="sort" onClick={() => { setSalesFilters((currentFilters) => ({ ...currentFilters, amountOrder: '' })); setSort({ key: field.key, dir: sort?.key === field.key ? -sort.dir : 1 }); }}>{field.label} <span>↕</span></button></th>)}
           <th>Action</th>
         </tr></thead>
         <tbody>
           {visible.map((row, index) => <tr key={row.id} className={selected.includes(row.id) ? 'selected' : ''}>
             <td><input aria-label={`Select row ${index + 1}`} type="checkbox" checked={selected.includes(row.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} /></td>
             <td>{(current - 1) * size + index + 1}</td>
-            {config.fields.map((field) => <td key={field.key}>{field.key === 'imageUrl' && config.resource === 'products' ? (row.imageUrl ? <img className="product-image-thumb" src={row.imageUrl} alt={row.name} /> : '—') : field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 5 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 5)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
+            {tableFields.map((field) => <td key={field.key} className={config.resource === 'products' ? `catalog-col-${field.key}` : undefined}>{config.resource === 'products' ? <ProductTableCell product={row} field={field.key} onShowParents={setParentDetails} /> : field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 5 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 5)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
             <td><div className="actions">
               <button title="View" aria-label="View" onClick={() => open('view', row)}><Eye /></button>
-              {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} onClick={() => { setStockProduct(row); setStockValues(locationOptions.map(location => ({ locationId: location.id, stock: row.locationStocks?.find(stock => stock.locationId === location.id)?.stock ?? 0 }))); setError(''); }}><Warehouse /></button>}
+              {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => { setStockProduct(row); setStockLocationId(locationOptions[0]?.id || ''); setStockValues(locationOptions.map(location => ({ locationId: location.id, stock: row.locationStocks?.find(stock => stock.locationId === location.id)?.stock ?? 0 }))); setError(''); }}><Warehouse /></button>}
               {onExportAccess && !demo && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}
               {!protectedRecord && <><button title="Edit" aria-label="Edit" onClick={() => open('edit', row)}><Pencil /></button><button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button></>}
             </div></td>
           </tr>)}
-          {!visible.length && <tr><td colSpan={config.fields.length + 3} className="empty">{loading ? 'Loading records…' : 'No records found'}</td></tr>}
+          {!visible.length && <tr><td colSpan={tableFields.length + 3} className="empty">{loading ? 'Loading records…' : 'No records found'}</td></tr>}
         </tbody>
       </table></div>
       <footer className="pagination">
@@ -372,30 +489,57 @@ export default function CrudPage({ config, onExportAccess }) {
         </div>
       </footer>
     </section>
+    {parentDetails && <LinkedParentsDialog product={parentDetails} onClose={() => setParentDetails(null)} />}
     {modal && <div className="overlay" onClick={() => !busy && setModal(null)}>
       <section className="dialog" role="dialog" aria-modal="true" aria-label={config.singular} onClick={(event) => event.stopPropagation()}>
         <header><h2>{modal.mode === 'new' ? 'New' : modal.mode === 'edit' ? 'Edit' : 'View'} {config.singular}</h2><button aria-label="Close" onClick={() => setModal(null)} disabled={busy}><X /></button></header>
         <form onSubmit={save}>
-          <div className="formgrid">{config.fields.map((field) => <label key={field.key}>{field.label}{field.type === 'location'
-            ? <select required disabled={modal.mode === 'view' || !locationOptions.length} value={modal.row[field.key] ?? ''} onChange={(event) => setModal({ ...modal, row: { ...modal.row, [field.key]: event.target.value } })}>{!locationOptions.length&&<option value="">{locationError ? 'Location list unavailable' : 'Create a location first'}</option>}{locationOptions.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select>
-            : field.type === 'select'
-            ? <select disabled={modal.mode === 'view'} value={modal.row[field.key] ?? ''} onChange={(event) => setModal({ ...modal, row: { ...modal.row, [field.key]: event.target.value } })}>{field.options.map((option) => <option key={option}>{option}</option>)}</select>
-            : <input readOnly={modal.mode === 'view' || (config.resource === 'products' && field.key === 'stockByLocation')} required={!['departure', 'arrival', 'stockByLocation', 'imageUrl'].includes(field.key)} type={field.type} min={field.min ?? (field.type === 'number' ? 0 : undefined)} max={field.max} step={field.step ?? (field.type === 'number' ? 'any' : undefined)} value={config.resource === 'sales' && field.key === 'date' ? recordDate(modal.row) : config.resource === 'sales' && field.key === 'time' ? recordTime(modal.row) : modal.row[field.key] ?? ''} onChange={(event) => setModal({ ...modal, row: { ...modal.row, [field.key]: field.type === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value } })} />}{config.resource === 'products' && field.key === 'imageUrl' && modal.row.imageUrl && <img className="product-image-preview" src={modal.row.imageUrl} alt={`${modal.row.name || 'Product'} preview`} />}</label>)}</div>
+          {config.resource === 'products' ? <>
+            <ProductPricingFields product={modal.row} products={rows} readOnly={modal.mode === 'view' || busy}
+              onCreateParent={() => setCreatingParent(true)} onChange={row => setModal(current => current && ({ ...current, row }))} />
+            <details className="product-admin-options"><summary>Category and administrative options</summary>
+              <div className="formgrid">{renderRecordField({ key: 'category', label: 'Category (optional)', type: 'category' })}
+                {renderRecordField({ key: 'status', label: 'Status', type: 'select', options: ['Active', 'Inactive'] })}
+                {modal.row.sku && <label>SKU<input readOnly value={modal.row.sku} /></label>}
+              </div>
+            </details>
+          </> : <div className="formgrid">{config.fields.map(renderRecordField)}</div>}
+
           {locationError && <p className="error" role="alert">Unable to load kiosk locations: {locationError}</p>}
           {error && <p className="error">{error}</p>}
-          <footer><button type="button" className="plain" onClick={() => setModal(null)} disabled={busy}>Close</button>{modal.mode !== 'view' && <button className="blue" disabled={busy}>{busy ? 'Saving…' : 'Save record'}</button>}</footer>
+          <footer><button type="button" className="plain" onClick={() => setModal(null)} disabled={busy}>Close</button>{modal.mode !== 'view' && <button className="blue" disabled={busy || masterEditing || (config.resource === 'products' && creatingParent) || (config.resource === 'promoters' && (locationsLoading || !!locationError))}>{busy ? 'Saving…' : 'Save record'}</button>}</footer>
         </form>
       </section>
     </div>}
+    {modal && creatingParent && <PriceSourceDialog onCreate={createParentForChild} onClose={() => setCreatingParent(false)} />}
     {stockProduct && <div className="overlay" onClick={() => !busy && setStockProduct(null)}>
       <section className="dialog" role="dialog" aria-modal="true" aria-label={`Kiosk stock for ${stockProduct.name}`} onClick={(event) => event.stopPropagation()}>
         <header><h2>Kiosk stock · {stockProduct.name}</h2><button aria-label="Close" onClick={() => setStockProduct(null)} disabled={busy}><X /></button></header>
         <form onSubmit={saveLocationStocks}>
-          <div className="formgrid">{locationOptions.map((location, index) => <label key={location.id}>{location.name} stock<input required type="number" min="0" step="1" value={stockValues[index]?.stock ?? 0} onChange={(event) => setStockValues(values => values.map((value, valueIndex) => valueIndex === index ? { ...value, stock: Number(event.target.value) } : value))} /></label>)}</div>
-          {!locationOptions.length && <p>Add a location in the Locations master list first.</p>}
+          <div className="formgrid">
+            <MasterSelect label="Kiosk / location" singular="location" options={locationOptions} value={stockLocationId}
+              loading={locationsLoading} disabled={busy} error={locationError} onCreate={createLocation} onEditingChange={setMasterEditing}
+              onChange={id => {
+                setStockLocationId(id);
+                if (id) setStockValues(values => values.some(value => value.locationId === id) ? values : [
+                  ...values, { locationId: id, stock: stockProduct.locationStocks?.find(location => location.locationId === id)?.stock ?? 0 },
+                ]);
+              }} />
+            <label>Available stock
+              <input required type="number" min="0" max="2147483647" step="1" disabled={busy || !stockLocationId}
+                value={stockValues.find(value => value.locationId === stockLocationId)?.stock ?? 0}
+                onChange={event => {
+                  const stock = event.target.value === '' ? '' : Number(event.target.value);
+                  setStockValues(values => values.some(value => value.locationId === stockLocationId)
+                    ? values.map(value => value.locationId === stockLocationId ? { ...value, stock } : value)
+                    : [...values, { locationId: stockLocationId, stock }]);
+                }} />
+            </label>
+            <p className="stock-selection-help">Choose a location to edit its stock. Changes for other locations are kept when you switch.</p>
+          </div>
           {locationError && <p className="error" role="alert">Unable to load kiosk locations: {locationError}</p>}
           {error && <p className="error" role="alert">{error}</p>}
-          <footer><button type="button" className="plain" onClick={() => setStockProduct(null)} disabled={busy}>Cancel</button><button className="blue" disabled={busy || !stockValues.length}>{busy ? 'Saving…' : 'Save kiosk stock'}</button></footer>
+          <footer><button type="button" className="plain" onClick={() => setStockProduct(null)} disabled={busy}>Cancel</button><button className="blue" disabled={busy || masterEditing || locationsLoading || !!locationError || !stockValues.length}>{busy ? 'Saving…' : 'Save kiosk stock'}</button></footer>
         </form>
       </section>
     </div>}
