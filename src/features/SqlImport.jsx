@@ -16,7 +16,7 @@ export default function SqlImport({onImported}){
     {open&&<form onSubmit={submit}>
       <p>Choose the mobile return CSV. Records must belong to an admin-issued candidate file and use its assigned products. Existing records are skipped; an open presence record can be updated with its checkout time.</p>
       <p>Original sale dates and prices are preserved. The complete import is saved together; errors leave your data unchanged.</p>
-      {demo?<p className="notice">Connect the Java API to import CSV backups. Imports are unavailable in demo mode.</p>:<div className="importcontrols">
+      {!demo&&<div className="importcontrols">
         <label>CSV backup <input type="file" accept=".csv,text/csv" required disabled={busy} onChange={event=>{setFiles(Array.from(event.target.files));setError('');setResult(null);}}/></label>
         <button className="green" type="submit" disabled={busy||!files.length}>{busy?'Importing…':'Import sales and presence'}</button>
       </div>}

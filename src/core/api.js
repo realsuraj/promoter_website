@@ -74,6 +74,16 @@ export async function updateProductLocationStocks(product, stocks) {
   return updated;
 }
 
+export async function updateProductMinimumStock(product, minimumStock) {
+  if (!demo) return request('/admin/products/' + encodeURIComponent(product.id) + '/minimum-stock', 'PATCH', { minimumStock });
+  const key = 'kiosk-demo-products';
+  const rows = JSON.parse(localStorage.getItem(key) || 'null') || await repository('products').list();
+  const updated = { ...product, minimumStock };
+  localStorage.setItem(key, JSON.stringify(rows.map(row => row.id === product.id ? { ...row, minimumStock } : row)));
+  changed();
+  return updated;
+}
+
 export async function login(username, password) {
   if (demo) {
     if (username !== 'admin' || password !== 'demo1234') throw new Error('Invalid demo credentials');

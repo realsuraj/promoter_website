@@ -46,7 +46,7 @@ export default function AccessExport({candidate,revision,onClose}){
       <div className="access-export-body">
         <p>Create a password-protected login CSV for this promoter's offline mobile access.</p>
         <div className="access-candidate"><strong>{candidate.name}</strong><span>{candidate.employeeCode}</span></div>
-        {demo?<p className="notice">Login CSVs require a connected Java API.</p>:<form onSubmit={submit}>
+        {!demo&&<form onSubmit={submit}>
           <div className="accessfields">
             <label>File password<input required type="password" minLength={4} maxLength={200} autoComplete="new-password" value={password} disabled={busy} onChange={event=>setPassword(event.target.value)}/></label>
             <label>Confirm password<input required type="password" minLength={4} maxLength={200} autoComplete="new-password" value={confirm} disabled={busy} onChange={event=>setConfirm(event.target.value)}/></label>

@@ -505,10 +505,6 @@ export default function CrudPage({ config, onExportAccess }) {
       <h1>{config.title} <small>List</small></h1>
       <span>Home / {config.title}</span>
     </div>
-    {config.resource === 'locations' && <div className="notice">This is the shared kiosk master list. Deleting a location unlinks promoter assignments, moves its stock to Unassigned, and keeps saved location names in history.</div>}
-    {config.resource === 'promoters' && <div className="notice">Choose the promoter’s kiosk from Locations. Product stock uses the same master list.</div>}
-    {config.resource === 'products' && <div className="notice">Choose Parent or Child. Parents have a name, image, total price and total quantity. Children have a name and image and can link to multiple parents. Kiosk stock is managed separately.</div>}
-    {protectedRecord && <div className="notice">{config.resource === 'sales' ? 'Sales cannot be edited. Deleting a confirmed sale restores its items to the original kiosk and removes it from reports. Older sales without a saved kiosk stay protected because their stock location cannot be verified.' : 'Live attendance records are read-only.'}</div>}
     <section className="panel">
       <div className="toolbar">
         {!protectedRecord && <button className="green" onClick={() => open('new')}><Plus />New</button>}
