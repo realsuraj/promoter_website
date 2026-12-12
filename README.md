@@ -20,9 +20,9 @@ In **Products -> New / Edit**, choose **Parent** or **Child**.
 - Each parent's own total price and total quantity are displayed beside its checkbox and in the product table. Changes to a parent are reflected in linked children without copying prices into child records.
 - SKUs are generated automatically for new products. Optional category grouping and status controls are under **Category and administrative options**; there is no category-pricing step or hardcoded parent type.
 
-A child must link at least one existing parent. Self-links, duplicate links and links to other children are rejected. Parents with active children must stay active. A parent with linked children cannot be converted or deleted until those links are removed.
+Children may link to zero or more existing parents. Self-links, duplicate links and links to other children are rejected. Parents with active children must stay active. Deleting a parent with linked children first asks to remove those links, then asks for final delete confirmation.
 
-Mobile catalogs include parents and children. Selecting parents in the login CSV export automatically includes their active linked children; the dialog shows the included children before download. The product CSV includes product IDs and parent IDs as well as both product kinds. Existing issued files keep their original catalog snapshots; export and import a fresh file to receive the parent/child catalog.
+Mobile catalogs include parents and children. The login CSV export lists both kinds with separate checkboxes. Selecting a parent includes its linked children; selecting a child includes its linked parent packs and the children needed by those packs. **Select all** selects every active sale product. The product CSV includes product IDs and parent IDs as well as both product kinds. Existing issued files keep their original catalog snapshots; export and import a fresh file to receive catalog updates.
 
 Mobile sale entry shows parents first. Add opens that parent's children; the selected child count must equal the pack quantity multiplied by the parent's configured total quantity. Only the parent sets the price. Saving deducts inventory for the parent packs and their selected child products, and preserves the mix in sales exports and imports.
 

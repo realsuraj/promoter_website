@@ -25,11 +25,17 @@ export async function request(path, method = 'GET', body) {
   const response = await fetch(base + path, { method, credentials: 'include',
     headers: { Accept: 'application/json', ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     ...(body ? { body: multipart ? body : JSON.stringify(body) } : {}) });
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
-    throw new Error(error?.message || 'Request failed (' + response.status + ')');
+  const text = await response.text();
+  let data = null;
+  if (text.trim()) {
+    try { data = JSON.parse(text); }
+    catch {
+      if (response.ok) throw new Error('The server returned an invalid response.');
+      data = { message: text.trim() };
+    }
   }
-  return response.status === 204 ? null : response.json();
+  if (!response.ok) throw new Error(data?.message || 'Request failed (' + response.status + ')');
+  return data;
 }
 
 export async function importSales(files) {

@@ -61,7 +61,6 @@ export function prepareProductPricing(product, products) {
     return { ...common, totalPrice, price: totalPrice, totalQuantity, parentIds: [], parents: [], pricingOptions: [] };
   }
   const parentIds = parentIdsFor(product);
-  if (!parentIds.length) throw new Error('Create or select at least one parent product first.');
   if (new Set(parentIds).size !== parentIds.length || parentIds.includes(product.id)) throw new Error('Select different parent products. A child cannot be its own parent.');
   for (const id of parentIds) {
     const parent = products.find(candidate => candidate.id === id);

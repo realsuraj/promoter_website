@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Plus, Filter, Download, Eye, Pencil, Trash2, X, ChevronLeft, Warehouse,
+  Plus, Filter, Download, Eye, Pencil, Trash2, X, ChevronLeft, Warehouse, Package,
   ChevronRight, RefreshCw, KeyRound,
 } from 'lucide-react';
 import { repository, demo, updateProductLocationStocks } from '../core/api.js';
@@ -67,12 +67,52 @@ function displayTime(record) {
     : recordTime(record);
 }
 
+function saleProductSummary(sale) {
+  if (!Array.isArray(sale.items) || !sale.items.length) return sale.product || '';
+  return sale.items.map(item => {
+    const parent = `${item.productName || item.name || 'Product'} × ${item.quantity ?? 0}`;
+    const children = Array.isArray(item.children) ? item.children : [];
+    return children.length
+      ? `${parent} (${children.map(child => `${child.productName || child.name || 'Child'} × ${child.quantity ?? 0}`).join(', ')})`
+      : parent;
+  }).join('; ');
+}
+
+function SalesProductThumb({ product, name, child = false }) {
+  const imageUrl = product?.imageUrl || '';
+  const [failedUrl, setFailedUrl] = useState('');
+  return imageUrl && failedUrl !== imageUrl
+    ? <img className={`sales-product-thumb ${child ? 'sales-child-thumb' : ''}`} src={imageUrl} alt={`${name} product`} loading="lazy" onError={() => setFailedUrl(imageUrl)} />
+    : <span className={`sales-product-thumb sales-product-placeholder ${child ? 'sales-child-thumb' : ''}`} aria-label={`No image for ${name}`}><Package /></span>;
+}
+
+function SalesProductsCell({ sale, productsById }) {
+  return <div className="sales-products">{sale.items.map((item, itemIndex) => {
+    const parentName = item.productName || item.name || 'Product';
+    return <div className="sales-pack" key={item.productId || itemIndex}>
+      <div className="sales-pack-main">
+        <SalesProductThumb product={productsById[item.productId]} name={parentName} />
+        <strong>{parentName} × {item.quantity ?? 0}</strong>
+      </div>
+      {Array.isArray(item.children) && item.children.length > 0 && <ul className="sales-child-list">{item.children.map((child, childIndex) => {
+        const childName = child.productName || child.name || 'Child';
+        return <li key={child.productId || childIndex}>
+          <SalesProductThumb product={productsById[child.productId]} name={childName} child />
+          <span>{childName} × {child.quantity ?? 0}</span>
+        </li>;
+      })}</ul>}
+    </div>;
+  })}</div>;
+}
+
 export default function CrudPage({ config, onExportAccess }) {
   const repo = useMemo(
     () => repository(config.resource, config.seed),
     [config],
   );
+  const productsRepo = useMemo(() => repository('products', modules.products.seed), []);
   const [rows, setRows] = useState([]);
+  const [productsById, setProductsById] = useState({});
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [locationFilterId, setLocationFilterId] = useState('');
@@ -123,6 +163,17 @@ export default function CrudPage({ config, onExportAccess }) {
   }
 
   useEffect(() => { load(); }, [repo]);
+
+  useEffect(() => {
+    if (config.resource !== 'sales') return undefined;
+    let active = true;
+    productsRepo.list().then(products => {
+      if (active) setProductsById(Object.fromEntries(products.map(product => [product.id, product])));
+    }).catch(() => {
+      if (active) setProductsById({});
+    });
+    return () => { active = false; };
+  }, [config.resource, productsRepo]);
 
   const filtered = useMemo(() => {
     const result = rows.filter((row) =>
@@ -271,7 +322,17 @@ export default function CrudPage({ config, onExportAccess }) {
   async function remove(ids) {
     if (busy) return;
     const requested = [...new Set(ids)];
-    if (!requested.length || !window.confirm(`Delete ${requested.length} record(s)?`)) return;
+    if (!requested.length) return;
+    let productChildrenToDelink = [];
+    if (config.resource === 'products') {
+      const parentIds = new Set(requested.filter(id => rows.some(row => row.id === id && productRole(row) === 'PARENT')));
+      productChildrenToDelink = rows.filter(row => productRole(row) === 'CHILD' && parentIdsFor(row).some(id => parentIds.has(id)));
+      if (productChildrenToDelink.length) {
+        const parentNames = [...parentIds].map(id => rows.find(row => row.id === id)?.name).filter(Boolean);
+        if (!window.confirm(`Delink ${productChildrenToDelink.length} child product(s) from ${parentNames.join(', ')}? Their other parent links will stay.`)) return;
+      }
+    }
+    if (!productChildrenToDelink.length && !window.confirm(`Delete ${requested.length} record(s)?`)) return;
     // Remove selected dependent products before their selected price sources.
     // If a dependent cannot be removed, the source remains protected by the API.
     if (config.resource === 'products') requested.sort((a, b) =>
@@ -284,6 +345,25 @@ export default function CrudPage({ config, onExportAccess }) {
     const deleted = new Set();
     const failures = [];
     try {
+      for (const child of productChildrenToDelink) {
+        const parentIds = parentIdsFor(child).filter(id => !requested.includes(id));
+        try {
+          await repo.save({ ...child, parentIds });
+        } catch (failure) {
+          const name = child.name || child.sku || child.id;
+          failures.push({ id: child.id, name, reason: `Could not remove its parent links: ${failure.message}` });
+        }
+      }
+      if (productChildrenToDelink.length) {
+        if (failures.length) {
+          await load();
+          setDeleteResult({ total: requested.length, deleted: 0, failures });
+          return;
+        }
+        const refreshedRows = await repo.list();
+        setRows(refreshedRows);
+        if (!window.confirm(`The child products are delinked. Sure you want to delete ${requested.length} record(s)?`)) return;
+      }
       for (const id of requested) {
         try {
           await repo.remove(id);
@@ -323,6 +403,7 @@ export default function CrudPage({ config, onExportAccess }) {
       ...exportRows.map((row) =>
         exportFields.map((field) => escape(
           config.resource === 'products' ? productPricingValue(row, field.key)
+            : config.resource === 'sales' && field.key === 'product' ? saleProductSummary(row)
             : config.resource === 'sales' && field.key === 'date' ? displayDate(row)
             : config.resource === 'sales' && field.key === 'time' ? displayTime(row)
               : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId
@@ -471,7 +552,7 @@ export default function CrudPage({ config, onExportAccess }) {
           {visible.map((row, index) => <tr key={row.id} className={selected.includes(row.id) ? 'selected' : ''}>
             <td><input aria-label={`Select row ${index + 1}`} type="checkbox" checked={selected.includes(row.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} /></td>
             <td>{(current - 1) * size + index + 1}</td>
-            {tableFields.map((field) => <td key={field.key} className={config.resource === 'products' ? `catalog-col-${field.key}` : undefined}>{config.resource === 'products' ? <ProductTableCell product={row} field={field.key} onShowParents={setParentDetails} /> : field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 5 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 5)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
+            {tableFields.map((field) => <td key={field.key} className={config.resource === 'products' ? `catalog-col-${field.key}` : config.resource === 'sales' && field.key === 'product' ? 'sales-products-cell' : undefined}>{config.resource === 'products' ? <ProductTableCell product={row} field={field.key} onShowParents={setParentDetails} /> : config.resource === 'sales' && field.key === 'product' && Array.isArray(row.items) && row.items.length ? <div className="sales-products">{row.items.map((item, itemIndex) => <div className="sales-pack" key={item.productId || itemIndex}><div><strong>{item.productName || item.name || 'Product'} × {item.quantity ?? 0}</strong></div>{Array.isArray(item.children) && item.children.length > 0 && <ul>{item.children.map((child, childIndex) => <li key={child.productId || childIndex}>{child.productName || child.name || 'Child'} × {child.quantity ?? 0}</li>)}</ul>}</div>)}</div> : field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 5 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 5)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
             <td><div className="actions">
               <button title="View" aria-label="View" onClick={() => open('view', row)}><Eye /></button>
               {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => { setStockProduct(row); setStockLocationId(locationOptions[0]?.id || ''); setStockValues(locationOptions.map(location => ({ locationId: location.id, stock: row.locationStocks?.find(stock => stock.locationId === location.id)?.stock ?? 0 }))); setError(''); }}><Warehouse /></button>}

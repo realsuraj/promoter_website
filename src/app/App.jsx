@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Store, ShoppingCart, Package, Users, MapPin, Menu, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard } from 'lucide-react';
+import { Store, ShoppingCart, Package, Users, MapPin, Menu, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse } from 'lucide-react';
 import { login, logout, demo } from '../core/api.js';
 import { modules } from '../features/modules.js';
 import CrudPage from '../shared/CrudPage.jsx';
 import SqlImport from '../features/SqlImport.jsx';
 import AccessExport from '../features/AccessExport.jsx';
 import AnalyticsDashboard from '../features/AnalyticsDashboard.jsx';
+import InventoryPage from '../features/InventoryPage.jsx';
 
 const icons = { locations: MapPin, sales: ShoppingCart, products: Package, promoters: Users, presence: MapPin };
 
@@ -29,9 +30,9 @@ export default function App() {
   const [revision, setRevision] = useState(0);
   const [accessCandidate, setAccessCandidate] = useState(null);
   useEffect(() => {
-    const sync = () => { const key = location.hash.slice(1); setActive(key && modules[key] ? key : 'dashboard'); };
+    const sync = () => { const key = location.hash.slice(1); setActive(key === 'inventory' || (key && modules[key]) ? key : 'dashboard'); };
     sync(); window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
   }, []);
   if (!user) return <Login onLogin={setUser} />;
-  return <div className={`shell ${collapsed ? 'collapsed' : ''}`}><aside><div className="brand"><Store /><span>Kiosk <strong>Admin</strong></span></div><div className="navlabel">MANAGEMENT</div><nav><a href="#dashboard" className={active === 'dashboard' ? 'active' : ''} title="Dashboard"><LayoutDashboard /><span>Dashboard</span></a>{Object.entries(modules).map(([key, module]) => { const Icon = icons[key]; return <a href={`#${key}`} key={key} className={active === key ? 'active' : ''} title={module.title}><Icon /><span>{module.title}</span></a>; })}</nav></aside><div className="workspace"><header className="topbar"><button title="Toggle menu" aria-label="Toggle menu" onClick={() => setCollapsed(!collapsed)}><Menu /></button><div className="spacer" />{demo && <span className="demotag">Demo mode</span>}<UserCircle size={28} /><span>{user.name}</span><button title="Sign out" aria-label="Sign out" onClick={async () => { try { await logout(); } finally { setUser(null); } }}><LogOut /></button></header><main className="content">{active === 'dashboard' ? <AnalyticsDashboard revision={revision} /> : <>{['sales', 'presence'].includes(active) && <SqlImport onImported={() => setRevision(value => value + 1)} />}<CrudPage key={`${active}-${revision}`} config={modules[active]} onExportAccess={active === 'promoters' && !demo ? setAccessCandidate : undefined} />{active === 'promoters' && accessCandidate && <AccessExport key={`${accessCandidate.id}-${revision}`} candidate={accessCandidate} revision={revision} onClose={() => setAccessCandidate(null)} />}</>}</main><div className="appfooter">Kiosk Admin · Promoter Management System</div></div></div>;
+  return <div className={`shell ${collapsed ? 'collapsed' : ''}`}><aside><div className="brand"><Store /><span>Kiosk <strong>Admin</strong></span></div><div className="navlabel">MANAGEMENT</div><nav><a href="#dashboard" className={active === 'dashboard' ? 'active' : ''} title="Dashboard"><LayoutDashboard /><span>Dashboard</span></a>{Object.entries(modules).map(([key, module]) => { const Icon = icons[key]; return <React.Fragment key={key}>{key === 'products' && <a href="#inventory" className={active === 'inventory' ? 'active' : ''} title="Inventory"><Warehouse /><span>Inventory</span></a>}<a href={`#${key}`} className={active === key ? 'active' : ''} title={module.title}><Icon /><span>{module.title}</span></a></React.Fragment>; })}</nav></aside><div className="workspace"><header className="topbar"><button title="Toggle menu" aria-label="Toggle menu" onClick={() => setCollapsed(!collapsed)}><Menu /></button><div className="spacer" />{demo && <span className="demotag">Demo mode</span>}<UserCircle size={28} /><span>{user.name}</span><button title="Sign out" aria-label="Sign out" onClick={async () => { try { await logout(); } finally { setUser(null); } }}><LogOut /></button></header><main className="content">{active === 'dashboard' ? <AnalyticsDashboard revision={revision} /> : active === 'inventory' ? <InventoryPage key={`inventory-${revision}`} /> : <>{['sales', 'presence'].includes(active) && <SqlImport onImported={() => setRevision(value => value + 1)} />}<CrudPage key={`${active}-${revision}`} config={modules[active]} onExportAccess={active === 'promoters' && !demo ? setAccessCandidate : undefined} />{active === 'promoters' && accessCandidate && <AccessExport key={`${accessCandidate.id}-${revision}`} candidate={accessCandidate} revision={revision} onClose={() => setAccessCandidate(null)} />}</>}</main><div className="appfooter">Kiosk Admin · Promoter Management System</div></div></div>;
 }

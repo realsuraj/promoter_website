@@ -25,7 +25,7 @@ export default function ProductPricingFields({ product, products, onChange, onCr
       </>}
     </div>
     {role === 'PARENT' ? <p className="pricing-help">Total quantity is the number of child units in this parent. Kiosk inventory stock is managed separately.</p> : <>
-      <div className="parent-picker-heading"><div><strong>Linked parent products</strong><p>Choose one or more parents. Each parent keeps its own total price and total quantity.</p></div>
+      <div className="parent-picker-heading"><div><strong>Linked parent products</strong><p>Choose any parents for this child. Each parent keeps its own total price and total quantity.</p></div>
         {!readOnly && <button type="button" className="plain" onClick={onCreateParent}><Plus />Create parent</button>}
       </div>
       {parents.length > 0 && <label className="parent-search"><Search size={16} /><input aria-label="Search parent products" placeholder="Search parents..." value={search} onChange={event => setSearch(event.target.value)} /></label>}
@@ -44,7 +44,7 @@ export default function ProductPricingFields({ product, products, onChange, onCr
       <p className="pricing-help">{selected.length} parent{selected.length === 1 ? '' : 's'} selected. This child has no separate price or quantity.</p>
     </>}
     {prompt && !readOnly && <div className="overlay pricing-prompt" onClick={() => setPrompt(false)}><section className="dialog" role="alertdialog" aria-modal="true" aria-label="Create parent product first" onClick={event => event.stopPropagation()}>
-      <header><h2>Create a parent product first</h2></header><div className="price-source-body"><p>A child needs at least one parent. Create its parent with a name, image, total price and total quantity. Your child draft will be kept.</p></div>
+      <header><h2>Create a parent product first</h2></header><div className="price-source-body"><p>Create its parent with a name, image, total price and total quantity. Your child draft will be kept.</p></div>
       <footer><button type="button" className="plain" onClick={() => setPrompt(false)}>Close</button><button type="button" className="blue" onClick={() => { setPrompt(false); onCreateParent(); }}>Create parent</button></footer>
     </section></div>}
   </section>;
