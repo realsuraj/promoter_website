@@ -140,7 +140,7 @@ export default function CrudPage({ config, onExportAccess }) {
   const tableFields = config.resource === 'products' ? [
     { key: 'name', label: 'Product' }, { key: 'role', label: 'Kind' },
     { key: 'totalPrice', label: 'Price (₹)' }, { key: 'totalQuantity', label: 'Pack quantity' },
-    { key: 'parents', label: 'Linked parents' }, { key: 'stockByLocation', label: 'Kiosk stock' },
+    { key: 'parents', label: 'Linked parents' },
     { key: 'status', label: 'Status' },
   ] : config.fields;
   const { options: locationOptions, error: locationError, loading: locationsLoading, create: createLocation } =
