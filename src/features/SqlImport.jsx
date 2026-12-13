@@ -14,7 +14,7 @@ export default function SqlImport({onImported}){
   return <section className="importpanel panel">
     <button className="blue" onClick={()=>setOpen(!open)} aria-expanded={open}><Upload/>Import sales &amp; presence</button>
     {open&&<form onSubmit={submit}>
-      <p>Choose the mobile return CSV. Records must belong to an admin-issued candidate file and use its assigned products. Existing records are skipped; an open presence record can be updated with its checkout time.</p>
+      <p>Choose a sales or presence CSV from the mobile app. GPS fixes and punch records appear under the promoter’s attendance day. Existing records are skipped and open check-ins can receive their checkout time.</p>
       <p>Original sale dates and prices are preserved. The complete import is saved together; errors leave your data unchanged.</p>
       <div className="importcontrols">
         <label>CSV backup <input type="file" accept=".csv,text/csv" required disabled={busy} onChange={event=>{setFiles(Array.from(event.target.files));setError('');setResult(null);}}/></label>

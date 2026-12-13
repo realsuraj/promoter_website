@@ -40,7 +40,6 @@ Restart the Java backend and refresh the admin after updating. Startup applies t
 
 The selected-records Delete button attempts every selected record and reports both the deleted count and each blocked record's reason. Blocked records remain selected. Selected children are removed before their selected parents. Products with sales history and parents still linked to children remain protected.
 
-Demo products are initialized only when browser storage has no catalog; refreshing does not restore deleted products. The backend also seeds its catalog only on first initialization, preserving deletions across restarts.
 
 ## Issue candidate files
 
@@ -65,3 +64,5 @@ Suraj has the Super admin role. The **Admins** sidebar entry is visible only to 
 ## Daily promoter presence
 
 Promoter Presence shows one row per promoter and shift date with full-day, half-day or partial status, verified time against the assigned target, and the latest GPS state. **More** expands all 15-minute intervals and their evidence. Missing intervals remain visible. Date and promoter filters, daily CSV export, and a 30-second refresh are available. The shift time zone is shown beside timestamps. Reported punch times appear separately from verified GPS evidence.
+
+Promoter Presence imports mobile return CSVs. Export with intervals downloads a reporting CSV with daily summaries, 15-minute intervals, GPS fixes and reported punches.

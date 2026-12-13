@@ -74,6 +74,7 @@ export default function PresencePage() {
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [updated,setUpdated]=useState(null);
+  const [exporting,setExporting]=useState(false);
   const [open,setOpen]=useState(new Set());
   const [details,setDetails]=useState({});
   const [detailErrors,setDetailErrors]=useState({});
@@ -120,12 +121,43 @@ export default function PresencePage() {
     if(!open.has(row.id)) void loadDetail(row);
     setOpen(current => { const next=new Set(current);if(next.has(row.id)) next.delete(row.id);else next.add(row.id);return next; });
   }
-  function exportCsv() {
-    const cell=value => '"'+String(value ?? '').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
-    const data=[['Date','Promoter','Employee ID','Location','Timezone','Attendance','Verified minutes','Target minutes','Last GPS'],
-      ...visible.map(row => [row.date,row.promoter,row.employeeCode,row.location,row.timezone,label(row.dailyStatus),row.verifiedMinutes,row.expectedMinutes,row.lastSampleAt])];
-    const url=URL.createObjectURL(new Blob(['\uFEFF'+data.map(row => row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
-    const link=document.createElement('a');link.href=url;link.download='attendance-'+from+'-to-'+to+'.csv';link.click();URL.revokeObjectURL(url);
+  async function exportCsv() {
+    setExporting(true);
+    setError('');
+    try {
+      const cell=value => '"'+String(value ?? '').replace(/^[\u0000-\u0020]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
+      const data=[['Record type','Attendance day ID','Work date','Promoter','Employee ID','Location','Timezone','Status',
+        'Verified minutes','Target minutes','From UTC','To UTC','Captured UTC','Event ID','Latitude','Longitude','Accuracy metres','Distance metres']];
+      for (let offset=0;offset<visible.length;offset+=6) {
+        const days=await Promise.all(visible.slice(offset,offset+6).map(row =>
+          request('/admin/attendance/'+encodeURIComponent(row.promoterId)+'/'+row.date)));
+        for (const day of days) {
+          const identity=[day.id,day.date,day.promoter,day.employeeCode,day.location,day.timezone];
+          data.push(['attendance_day',...identity,label(day.dailyStatus),day.verifiedMinutes,day.expectedMinutes,day.shiftStart,day.shiftEnd]);
+          for (const interval of day.intervals) {
+            data.push(['interval',...identity,label(interval.status),interval.creditedMinutes,null,interval.from,interval.to]);
+            for (const fix of interval.samples) {
+              data.push(['location_event',...identity,label(fix.status),null,null,interval.from,interval.to,
+                fix.capturedAt,fix.eventId,fix.latitude,fix.longitude,fix.accuracyMeters,fix.distanceMeters]);
+            }
+          }
+          for (const fix of day.outsideShiftSamples) {
+            data.push(['location_event',...identity,label(fix.status),null,null,null,null,
+              fix.capturedAt,fix.eventId,fix.latitude,fix.longitude,fix.accuracyMeters,fix.distanceMeters]);
+          }
+          for (const report of day.presenceReports) {
+            data.push(['presence',...identity,'Reported punch',null,null,report.checkedInAt,report.checkedOutAt]);
+          }
+        }
+      }
+      const url=URL.createObjectURL(new Blob(['\uFEFF'+data.map(row => data[0].map((_,index) => cell(row[index])).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+      const link=document.createElement('a');
+      link.href=url;
+      link.download='attendance-'+from+'-to-'+to+'.csv';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url),1000);
+    } catch (failure) { setError('Could not export attendance. '+failure.message); }
+    finally { setExporting(false); }
   }
   return <>
     <div className="pagehead"><h1>Promoter Presence <small>Daily attendance</small></h1><span>Home / Promoter Presence</span></div>
@@ -139,9 +171,9 @@ export default function PresencePage() {
         <button className="plain" onClick={() => void load()} disabled={loading}><RefreshCw />Refresh</button>
         <div className="spacer" />
         <input aria-label="Search attendance" placeholder="Search attendance…" value={query} onChange={event => setQuery(event.target.value)} />
-        <button className="blue" onClick={exportCsv} disabled={!visible.length}><Download />Export</button>
+        <button className="blue" onClick={exportCsv} disabled={loading || exporting || !visible.length}><Download />{exporting ? 'Exporting…' : 'Export with intervals'}</button>
       </div>
-      <p className="presence-caption">One row per promoter per shift date. Full day uses the assigned target hours; half day starts at half the target.
+      <p className="presence-caption">A work date appears after a GPS fix or punch is recorded. Full day uses the assigned target hours and half day starts at half the target.
         {updated && <span> Updated {updated.toLocaleTimeString()} · refreshes every 30 seconds</span>}</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="tablewrap"><table>
