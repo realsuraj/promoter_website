@@ -1,5 +1,5 @@
 import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Download, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, RefreshCw, Trash2 } from 'lucide-react';
 import { recordReportExport, request } from '../core/api.js';
 import SqlImport from './SqlImport.jsx';
 
@@ -9,6 +9,7 @@ const labels = {
   WITHIN_GEOFENCE:'Present at kiosk', OUTSIDE_GEOFENCE:'Outside kiosk', LOW_ACCURACY:'Low GPS accuracy',
   MOCK_LOCATION:'Mock location', LOCATION_UNCONFIGURED:'Kiosk coordinates missing', OUTSIDE_SHIFT:'Outside shift',
   IMPORTED_UNVERIFIED:'Unverified import', LOCATION_STALE:'GPS update overdue', MISSING:'No sample received',
+  DEVICE_KIOSK_REPORTED:'Device kiosk coordinates · unverified',
   PENDING:'Upcoming', AWAITING_SAMPLE:'Awaiting sample',
 };
 const label = value => labels[value] || String(value || 'Unknown').replaceAll('_',' ');
@@ -18,45 +19,63 @@ const clock = (value,zone) => value ? new Intl.DateTimeFormat('en-IN',{
   timeZone:zone || 'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false,
 }).format(new Date(value)) : '—';
 const numeric = (value,digits=1) => value == null ? '—' : Number(value).toFixed(digits);
+const metres = value => value == null ? '—' : numeric(value)+' m';
+const dayPath = row => '/admin/attendance/'+encodeURIComponent(row.promoterId)+'/'+row.date;
 function Badge({status}) {
   return <span className={'presence-badge '+(['FULL_DAY','WITHIN_GEOFENCE'].includes(status) ? 'presence-good'
-    : ['HALF_DAY','PARTIAL','AWAITING_SAMPLE'].includes(status) ? 'presence-warning'
+    : ['HALF_DAY','PARTIAL','AWAITING_SAMPLE','DEVICE_KIOSK_REPORTED'].includes(status) ? 'presence-warning'
     : ['PENDING','NOT_STARTED'].includes(status) ? 'presence-neutral' : 'presence-issue')}>{label(status)}</span>;
 }
 
 function Timeline({day,loading,error}) {
+  const evidenceDialog = useRef(null);
+  const [evidence,setEvidence] = useState(null);
   if (error) return <p className="error" role="alert">{error}</p>;
-  if (!day) return <p role="status">{loading ? 'Loading 15-minute updates…' : 'No details available.'}</p>;
+  if (!day) return <p role="status">{loading ? 'Loading GPS updates…' : 'No details available.'}</p>;
+  const rows = [
+    ...day.intervals,
+    ...(day.overtimeIntervals ?? []).map(slot => ({...slot,overtime:true})),
+  ].sort((a,b) => a.from.localeCompare(b.from)).flatMap(slot =>
+    (slot.samples.length ? slot.samples : [null]).map(fix => ({slot,fix})),
+  );
+  function showEvidence(fix) {
+    setEvidence(fix);
+    evidenceDialog.current.showModal();
+  }
   return <div className="presence-details">
     <div className="presence-detail-head"><strong>{day.promoter} · {day.date}</strong>
-      <span>{clock(day.shiftStart,day.timezone)}–{clock(day.shiftEnd,day.timezone)} · {day.timezone}</span></div>
-    <p>Attendance uses 15-minute GPS checkpoints. Only verified fixes count. Missing, inaccurate and mock locations do not count.
-      Reported punch times are shown separately.</p>
+      <span>{clock(day.shiftStart,day.timezone)}–{clock(day.shiftEnd,day.timezone)} · {day.timezone} · GPS every {day.presenceIntervalMinutes ?? 15} min</span></div>
+    <p>OT rows show GPS evidence outside the scheduled shift. Unverified OT is labelled in the Counted column.</p>
     <div className="tablewrap"><table className="presence-timeline">
       <thead><tr><th>Interval</th><th>GPS time</th><th>Presence</th><th>Coordinates</th><th>Accuracy</th><th>Distance</th><th>Counted</th><th>Evidence</th></tr></thead>
-      <tbody>{day.intervals.map(slot => {
-        const fix=slot.latest;
-        return <tr key={slot.from}>
-          <td>{clock(slot.from,day.timezone)}–{clock(slot.to,day.timezone)}</td>
-          <td>{clock(fix?.capturedAt,day.timezone)}</td><td><Badge status={slot.status} /></td>
+      <tbody>{rows.map(({slot,fix}) => {
+        const showsCount = !fix || fix.eventId===slot.latest?.eventId;
+        return <tr key={fix?.eventId ?? slot.from}>
+          <td>{clock(slot.from,day.timezone)}–{clock(slot.to,day.timezone)}{slot.overtime && <small className="presence-muted">OT</small>}</td>
+          <td>{clock(fix?.capturedAt,day.timezone)}</td><td><Badge status={fix?.status ?? slot.status} /></td>
           <td>{fix ? <a href={'https://www.google.com/maps?q='+fix.latitude+','+fix.longitude} target="_blank" rel="noopener noreferrer"
             aria-label={'Map for '+clock(fix.capturedAt,day.timezone)}>{numeric(fix.latitude,6)}, {numeric(fix.longitude,6)}</a> : '—'}</td>
-          <td>{fix ? numeric(fix.accuracyMeters)+' m' : '—'}</td>
-          <td>{fix ? numeric(fix.distanceMeters)+' m' : '—'}</td><td>{slot.creditedMinutes} min</td>
-          <td>{fix ? <details><summary>{slot.samples.length} {slot.samples.length===1 ? 'fix' : 'fixes'}</summary>
-            {slot.samples.map(sample => <div className="presence-fix" key={sample.eventId}>
-              <strong>{clock(sample.capturedAt,day.timezone)} · {label(sample.status)}</strong>
-              <span>{numeric(sample.latitude,6)}, {numeric(sample.longitude,6)} · accuracy {numeric(sample.accuracyMeters)} m</span>
-              <span>{sample.source} · device {sample.deviceId} · sequence {sample.sequence}</span>
-              <span>Received {sample.receivedAt ? new Intl.DateTimeFormat('en-IN',{timeZone:day.timezone,dateStyle:'medium',timeStyle:'short'}).format(new Date(sample.receivedAt)) : '—'}</span>
-            </div>)}
-          </details> : '—'}</td>
+          <td>{metres(fix?.accuracyMeters)}</td>
+          <td>{metres(fix?.distanceMeters)}</td>
+          <td>{!showsCount ? '—' : slot.unverifiedMinutes > 0
+            ? <>{slot.unverifiedMinutes} min<small className="presence-muted">Unverified</small></>
+            : `${slot.creditedMinutes} min`}</td>
+          <td>{fix ? <button type="button" className="presence-evidence"
+            aria-label={`GPS evidence for ${clock(fix.capturedAt,day.timezone)}${fix.sequence == null ? '' : `, fix ${fix.sequence}`}`}
+            onClick={() => showEvidence(fix)}>{fix.source || 'GPS'}{fix.sequence == null ? '' : ` · #${fix.sequence}`}</button> : '—'}</td>
         </tr>;
       })}</tbody>
     </table></div>
-    {!!day.outsideShiftSamples.length && <details className="presence-other"><summary>{day.outsideShiftSamples.length} samples outside the assigned shift</summary>
-      {day.outsideShiftSamples.map(sample => <p key={sample.eventId}>{clock(sample.capturedAt,day.timezone)} · {label(sample.status)} · {numeric(sample.latitude,6)}, {numeric(sample.longitude,6)}</p>)}
-    </details>}
+    <dialog className="dialog presence-evidence-dialog" ref={evidenceDialog} aria-label="GPS evidence">
+      <header><h2>GPS evidence</h2></header>
+      {evidence && <div className="presence-fix">
+        <strong>{clock(evidence.capturedAt,day.timezone)} · {label(evidence.status)}</strong>
+        <span>{numeric(evidence.latitude,6)}, {numeric(evidence.longitude,6)} · accuracy {metres(evidence.accuracyMeters)} · distance {metres(evidence.distanceMeters)}</span>
+        <span>{evidence.source} · device {evidence.deviceId} · sequence {evidence.sequence}</span>
+        <span>Received {evidence.receivedAt ? new Intl.DateTimeFormat('en-IN',{timeZone:day.timezone,dateStyle:'medium',timeStyle:'short'}).format(new Date(evidence.receivedAt)) : '—'}</span>
+      </div>}
+      <form method="dialog"><footer><button className="plain" autoFocus>Close</button></footer></form>
+    </dialog>
     {!!day.presenceReports.length && <div className="presence-other"><h3>Reported punch times</h3>
       {day.presenceReports.map(report => <p key={report.id}>{clock(report.checkedInAt,day.timezone)}–{report.checkedOutAt ? clock(report.checkedOutAt,day.timezone) : 'Not checked out'} · {report.location}</p>)}
       <small>Reported time does not add GPS-verified attendance.</small>
@@ -75,6 +94,8 @@ export default function PresencePage() {
   const [error,setError]=useState('');
   const [updated,setUpdated]=useState(null);
   const [exporting,setExporting]=useState(false);
+  const [deleting,setDeleting]=useState(null);
+  const [deleteMessage,setDeleteMessage]=useState('');
   const [open,setOpen]=useState(new Set());
   const [details,setDetails]=useState({});
   const [detailErrors,setDetailErrors]=useState({});
@@ -90,7 +111,7 @@ export default function PresencePage() {
 
   const loadDetail=useCallback(async row => {
     if(detailRequests.current.has(row.id)) return detailRequests.current.get(row.id);
-    const pending=request('/admin/attendance/'+encodeURIComponent(row.promoterId)+'/'+row.date)
+    const pending=request(dayPath(row))
       .then(day => { setDetails(current => ({...current,[row.id]:day}));setDetailErrors(current => ({...current,[row.id]:''})); })
       .catch(failure => setDetailErrors(current => ({...current,[row.id]:failure.message})))
       .finally(() => detailRequests.current.delete(row.id));
@@ -121,19 +142,43 @@ export default function PresencePage() {
     if(!open.has(row.id)) void loadDetail(row);
     setOpen(current => { const next=new Set(current);if(next.has(row.id)) next.delete(row.id);else next.add(row.id);return next; });
   }
+  async function deleteDay(row) {
+    if(deleting || exporting) return;
+    if(!window.confirm(`Delete attendance for ${row.promoter} on ${row.date}? This removes the saved GPS fixes and reported punches for this day from attendance reports.`)) return;
+    setDeleting(row.id);
+    setError('');
+    setDeleteMessage('');
+    try {
+      await request(dayPath(row),'DELETE');
+      setRows(current => current.filter(item => item.id!==row.id));
+      setOpen(current => {
+        const next=new Set(current);
+        next.delete(row.id);
+        return next;
+      });
+      setDeleteMessage(`Deleted attendance for ${row.promoter} on ${row.date}.`);
+      await load(true);
+    } catch (failure) {
+      setError('Could not delete attendance. '+failure.message);
+    } finally {
+      setDeleting(null);
+    }
+  }
   async function exportCsv() {
     setExporting(true);
     setError('');
     try {
       const cell=value => '"'+String(value ?? '').replace(/^[\u0000-\u0020]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
       const data=[['Record type','Attendance day ID','Work date','Promoter','Employee ID','Location','Timezone','Status',
-        'Verified minutes','Target minutes','From UTC','To UTC','Captured UTC','Event ID','Latitude','Longitude','Accuracy metres','Distance metres']];
+        'Verified minutes','Target minutes','From UTC','To UTC','Captured UTC','Event ID','Latitude','Longitude','Accuracy metres','Distance metres',
+        'OT minutes','Unverified OT minutes']];
       for (let offset=0;offset<visible.length;offset+=6) {
         const days=await Promise.all(visible.slice(offset,offset+6).map(row =>
-          request('/admin/attendance/'+encodeURIComponent(row.promoterId)+'/'+row.date)));
+          request(dayPath(row))));
         for (const day of days) {
           const identity=[day.id,day.date,day.promoter,day.employeeCode,day.location,day.timezone];
-          data.push(['attendance_day',...identity,label(day.dailyStatus),day.verifiedMinutes,day.expectedMinutes,day.shiftStart,day.shiftEnd]);
+          data.push(['attendance_day',...identity,label(day.dailyStatus),day.verifiedMinutes,day.expectedMinutes,day.shiftStart,day.shiftEnd,
+            ...Array(6).fill(null),day.overtimeMinutes,day.unverifiedOvertimeMinutes]);
           for (const interval of day.intervals) {
             data.push(['interval',...identity,label(interval.status),interval.creditedMinutes,null,interval.from,interval.to]);
             for (const fix of interval.samples) {
@@ -141,9 +186,19 @@ export default function PresencePage() {
                 fix.capturedAt,fix.eventId,fix.latitude,fix.longitude,fix.accuracyMeters,fix.distanceMeters]);
             }
           }
-          for (const fix of day.outsideShiftSamples) {
-            data.push(['location_event',...identity,label(fix.status),null,null,null,null,
-              fix.capturedAt,fix.eventId,fix.latitude,fix.longitude,fix.accuracyMeters,fix.distanceMeters]);
+          for (const interval of day.overtimeIntervals ?? []) {
+            data.push(['overtime_interval',...identity,label(interval.status),null,null,interval.from,interval.to,
+              ...Array(6).fill(null),interval.creditedMinutes+interval.unverifiedMinutes,interval.unverifiedMinutes]);
+            for (const fix of interval.samples) {
+              data.push(['location_event',...identity,label(fix.status),null,null,interval.from,interval.to,
+                fix.capturedAt,fix.eventId,fix.latitude,fix.longitude,fix.accuracyMeters,fix.distanceMeters]);
+            }
+          }
+          if (!day.overtimeIntervals) {
+            for (const fix of day.outsideShiftSamples ?? []) {
+              data.push(['location_event',...identity,label(fix.status),null,null,null,null,
+                fix.capturedAt,fix.eventId,fix.latitude,fix.longitude,fix.accuracyMeters,fix.distanceMeters]);
+            }
           }
           for (const report of day.presenceReports) {
             data.push(['presence',...identity,'Reported punch',null,null,report.checkedInAt,report.checkedOutAt]);
@@ -163,7 +218,15 @@ export default function PresencePage() {
   }
   return <>
     <div className="pagehead"><h1>Promoter Presence <small>Daily attendance</small></h1><span>Home / Promoter Presence</span></div>
-    <SqlImport onImported={() => void load()} />
+    <SqlImport onImported={result => {
+      const latest = result.workDates?.at(-1);
+      if (!latest || (latest >= from && latest <= to)) {
+        void load();
+      } else {
+        setFrom(latest);
+        setTo(latest);
+      }
+    }} />
     <section className="panel presence-panel">
       <div className="toolbar presence-toolbar">
         <label>From<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
@@ -173,26 +236,36 @@ export default function PresencePage() {
         <button className="plain" onClick={() => void load()} disabled={loading}><RefreshCw />Refresh</button>
         <div className="spacer" />
         <input aria-label="Search attendance" placeholder="Search attendance…" value={query} onChange={event => setQuery(event.target.value)} />
-        <button className="blue" onClick={exportCsv} disabled={loading || exporting || !visible.length}><Download />{exporting ? 'Exporting…' : 'Export with intervals'}</button>
+        <button className="blue" onClick={exportCsv} disabled={loading || exporting || !!deleting || !visible.length}><Download />{exporting ? 'Exporting…' : 'Export with intervals'}</button>
       </div>
       <p className="presence-caption">A work date appears after a GPS fix or punch is recorded. Full day uses the assigned target hours and half day starts at half the target.
         {updated && <span> Updated {updated.toLocaleTimeString()} · refreshes every 30 seconds</span>}</p>
       {error && <p className="error" role="alert">{error}</p>}
+      {deleteMessage && <p className="delete-result delete-success" role="status">{deleteMessage}</p>}
       <div className="tablewrap"><table>
-        <thead><tr><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Attendance</th><th>Verified / target</th><th>Last GPS</th><th>Tracking</th><th>Details</th></tr></thead>
+        <thead><tr><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Attendance</th><th>Verified / target</th><th>OT hours</th><th>Last GPS</th><th>Tracking</th><th>Actions</th></tr></thead>
         <tbody>{visible.map(row => <Fragment key={row.id}>
           <tr><td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>
             <td>{row.location || 'No kiosk assigned'}</td><td><Badge status={row.dailyStatus} /></td>
             <td><strong>{hours(row.verifiedMinutes)}</strong> / {hours(row.expectedMinutes)}<progress max="100" value={row.achievementPercent} aria-label={'Attendance progress for '+row.promoter} /></td>
+            <td><strong>{hours(row.overtimeMinutes)}</strong>{row.unverifiedOvertimeMinutes > 0 &&
+              <small className="presence-muted">{hours(row.unverifiedOvertimeMinutes)} unverified</small>}</td>
             <td>{clock(row.lastSampleAt,row.timezone)}<small className="presence-muted">{row.timezone}</small></td>
             <td><Badge status={row.presenceStatus} /><small className="presence-muted">{row.sampleCount} fixes · {row.missingIntervals} missing intervals{row.shiftEnded ? ' · Shift ended' : ''}</small></td>
-            <td><button className="plain" aria-expanded={open.has(row.id)} aria-controls={'presence-'+row.promoterId+'-'+row.date} onClick={() => toggle(row)}>
-              {open.has(row.id) ? <ChevronUp /> : <ChevronDown />}{open.has(row.id) ? 'Less' : 'More'}</button></td>
+            <td><div className="presence-row-actions">
+              <button className="plain" aria-expanded={open.has(row.id)} aria-controls={'presence-'+row.promoterId+'-'+row.date} onClick={() => toggle(row)}>
+                {open.has(row.id) ? <ChevronUp /> : <ChevronDown />}{open.has(row.id) ? 'Less' : 'More'}
+              </button>
+              <button className="plain presence-delete" disabled={!!deleting || exporting} onClick={() => void deleteDay(row)}
+                aria-label={`Delete attendance for ${row.promoter} on ${row.date}`}>
+                <Trash2 />{deleting===row.id ? 'Deleting…' : 'Delete'}
+              </button>
+            </div></td>
           </tr>
-          {open.has(row.id) && <tr className="presence-child"><td colSpan="8" id={'presence-'+row.promoterId+'-'+row.date}>
+          {open.has(row.id) && <tr className="presence-child"><td colSpan="9" id={'presence-'+row.promoterId+'-'+row.date}>
             <Timeline day={details[row.id]} loading={true} error={detailErrors[row.id]} /></td></tr>}
         </Fragment>)}
-        {!visible.length && <tr><td colSpan="8" className="empty">{loading ? 'Loading attendance…' : 'No attendance records for these dates.'}</td></tr>}
+        {!visible.length && <tr><td colSpan="9" className="empty">{loading ? 'Loading attendance…' : 'No attendance records for these dates.'}</td></tr>}
         </tbody>
       </table></div>
     </section>

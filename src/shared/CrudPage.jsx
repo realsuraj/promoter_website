@@ -248,6 +248,7 @@ export default function CrudPage({ config, onExportAccess }) {
         : Object.fromEntries(config.fields.map((field) => [
             field.key,
             field.key === 'targetHours' ? 8
+            : field.key === 'presenceIntervalMinutes' ? 15
             : field.key === 'shiftTimezone' ? 'Asia/Kolkata'
             : field.key === 'shiftStartsAt' ? '09:00'
             : field.key === 'shiftEndsAt' ? '17:00'
@@ -491,7 +492,7 @@ export default function CrudPage({ config, onExportAccess }) {
     }
     return <label key={field.key}>{field.label}{field.type === 'select'
       ? <select disabled={readOnly} value={modal.row[field.key] ?? ''} onChange={event => setModal({ ...modal, row: { ...modal.row, [field.key]: event.target.value } })}>
-        {field.options.map(option => <option key={option}>{option}</option>)}
+        {field.options.map(option => <option key={option} value={option}>{field.unit ? `Every ${option} ${field.unit}` : option}</option>)}
       </select>
       : <input readOnly={readOnly || (config.resource === 'products' && field.key === 'stockByLocation')}
         required={!['mobile', 'email', 'departure', 'arrival', 'stockByLocation', 'imageUrl', 'latitude', 'longitude'].includes(field.key)} type={field.type}
@@ -612,6 +613,9 @@ export default function CrudPage({ config, onExportAccess }) {
                 onChange={event => setModal({ ...modal, row: { ...modal.row, initialPassword: event.target.value } })} /></label>}
           </div>}
 
+          {config.resource === 'promoters' && (modal.row.latitude == null || modal.row.latitude === '' ||
+            modal.row.longitude == null || modal.row.longitude === '') &&
+            <p className="presence-muted">Enter both kiosk coordinates to enable GPS-verified presence.</p>}
           {locationError && <p className="error" role="alert">Unable to load kiosk locations: {locationError}</p>}
           {error && <p className="error">{error}</p>}
           <footer><button type="button" className="plain" onClick={() => setModal(null)} disabled={busy}>Close</button>{modal.mode !== 'view' && <button className="blue" disabled={busy || masterEditing || (config.resource === 'products' && creatingParent) || (config.resource === 'promoters' && (locationsLoading || !!locationError))}>{busy ? 'Saving…' : 'Save record'}</button>}</footer>
