@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Save, Warehouse } from 'lucide-react';
 import { repository, updateProductLocationStocks, updateProductMinimumStock } from '../core/api.js';
-import { modules } from './modules.js';
 import useMasterList from '../shared/useMasterList.js';
 
 export default function InventoryPage() {
-  const repo = useMemo(() => repository('products', modules.products.seed), []);
+  const repo = useMemo(() => repository('products'), []);
   const { options: locations, loading: locationsLoading, error: locationError } =
-    useMasterList('locations', modules.locations.seed, true);
+    useMasterList('locations', true);
   const [products, setProducts] = useState([]);
   const [locationId, setLocationId] = useState('');
   const [drafts, setDrafts] = useState({});
@@ -22,7 +21,10 @@ export default function InventoryPage() {
     setLoading(true);
     setError('');
     try {
-      setProducts(await repo.list());
+      const rows = await repo.list();
+      setDrafts({});
+      setMinimumDrafts({});
+      setProducts(rows);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -32,17 +34,17 @@ export default function InventoryPage() {
 
   useEffect(() => { void load(); }, [repo]);
   useEffect(() => {
-    if (!locationId && locations.length) setLocationId(locations[0].id);
+    if (locations.length && !locations.some(item => item.id === locationId)) setLocationId(locations[0].id);
   }, [locationId, locations]);
   useEffect(() => {
     if (!locationId) return;
-    setDrafts(Object.fromEntries(products.map(product => [
+    setDrafts(current => Object.fromEntries(products.map(product => [
       product.id,
-      product.locationStocks?.find(stock => stock.locationId === locationId)?.stock ?? 0,
+      current[product.id] ?? product.locationStocks?.find(stock => stock.locationId === locationId)?.stock ?? 0,
     ])));
   }, [products, locationId]);
   useEffect(() => {
-    setMinimumDrafts(Object.fromEntries(products.map(product => [product.id, Number(product.minimumStock ?? 0)])));
+    setMinimumDrafts(current => Object.fromEntries(products.map(product => [product.id, current[product.id] ?? Number(product.minimumStock ?? 0)])));
   }, [products]);
 
   const selectedLocation = locations.find(location => location.id === locationId);
@@ -51,7 +53,7 @@ export default function InventoryPage() {
 
   async function save(product) {
     const stock = Number(drafts[product.id]);
-    if (!Number.isInteger(stock) || stock < 0 || stock > 2147483647) {
+    if (drafts[product.id] === '' || !Number.isInteger(stock) || stock < 0 || stock > 2147483647) {
       setError('Stock must be a whole number from 0 to 2,147,483,647.');
       return;
     }
@@ -59,9 +61,8 @@ export default function InventoryPage() {
     setError('');
     setMessage('');
     try {
-      await updateProductLocationStocks(product, [{ locationId, stock }]);
-      const refreshed = await repo.list();
-      setProducts(refreshed);
+      const updated = await updateProductLocationStocks(product, [{ locationId, stock }]);
+      setProducts(rows => rows.map(row => row.id === updated.id ? updated : row));
       setMessage(`Stock saved for ${product.name} at ${selectedLocation?.name || 'this kiosk'}.`);
     } catch (failure) {
       setError(failure.message);
@@ -72,7 +73,7 @@ export default function InventoryPage() {
 
   async function saveMinimum(product) {
     const minimumStock = Number(minimumDrafts[product.id]);
-    if (!Number.isInteger(minimumStock) || minimumStock < 0 || minimumStock > 2147483647) {
+    if (minimumDrafts[product.id] === '' || !Number.isInteger(minimumStock) || minimumStock < 0 || minimumStock > 2147483647) {
       setError('Minimum quantity must be a whole number from 0 to 2,147,483,647.');
       return;
     }
@@ -80,8 +81,8 @@ export default function InventoryPage() {
     setError('');
     setMessage('');
     try {
-      await updateProductMinimumStock(product, minimumStock);
-      setProducts(await repo.list());
+      const updated = await updateProductMinimumStock(product, minimumStock);
+      setProducts(rows => rows.map(row => row.id === updated.id ? updated : row));
       setMessage(minimumStock ? `Minimum quantity saved for ${product.name}.` : `Minimum quantity cleared for ${product.name}.`);
     } catch (failure) {
       setError(failure.message);
@@ -99,7 +100,7 @@ export default function InventoryPage() {
       <div className="toolbar inventory-toolbar">
         <label className="location-picker">Kiosk / location
           <select aria-label="Select inventory location" value={locationId} disabled={locationsLoading || loading || !!locationError}
-            onChange={event => { setLocationId(event.target.value); setMessage(''); }}>
+            onChange={event => { setDrafts({}); setLocationId(event.target.value); setMessage(''); }}>
             <option value="">Select a kiosk</option>
             {locations.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}
           </select>
@@ -119,9 +120,9 @@ export default function InventoryPage() {
             const changed = Number(drafts[product.id] ?? currentStock) !== Number(currentStock);
             return <tr key={product.id}>
               <td>{index + 1}</td>
-              <td>{product.name}</td>
+              <td>{product.name}{product.status === 'Inactive' && <small className="inventory-inactive">Inactive</small>}</td>
               <td>{product.sku || '—'}</td>
-              <td>{product.role === 'CHILD' || product.pricingMode === 'DEPENDENT' ? 'Child' : 'Parent'}</td>
+              <td>{product.role === 'CHILD' ? 'Child' : 'Parent'}</td>
               <td><strong>{currentStock}</strong></td>
               <td><div className="minimum-stock-edit"><input aria-label={`Minimum quantity for ${product.name}`} type="number" min="0" max="2147483647" step="1"
                 value={minimumDrafts[product.id] ?? product.minimumStock ?? 0} disabled={busyMinimumId === product.id}

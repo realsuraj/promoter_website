@@ -17,3 +17,4 @@
 .promoter-status-toggle{min-width:78px;padding:4px 9px 4px 5px;border:1px solid #b9e4c8;border-radius:14px;background:#e7f7ed;color:#08783c;font-size:11px;font-weight:600;line-height:1.2;justify-content:flex-start;gap:6px}.promoter-status-toggle.is-inactive{border-color:#efc6c6;background:#fff0f0;color:#a52d2d;flex-direction:row-reverse}.promoter-status-knob{width:12px;height:12px;flex:none;border-radius:50%;background:currentColor;opacity:.75}.promoter-status-toggle:disabled{opacity:.65}
 
 .minimum-stock-edit{display:flex;align-items:center;gap:7px;min-width:190px}.minimum-stock-edit input{width:85px!important}.minimum-stock-edit button{padding:6px 9px;font-size:11px;white-space:nowrap}
+.inventory-inactive{display:block;color:#626e7d;font-size:12px;margin-top:3px}

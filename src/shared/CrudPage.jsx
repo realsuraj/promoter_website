@@ -3,8 +3,7 @@ import {
   Plus, Filter, Download, Eye, Pencil, Trash2, X, ChevronLeft, Warehouse, Package,
   ChevronRight, RefreshCw, KeyRound,
 } from 'lucide-react';
-import { repository, demo, updateProductLocationStocks } from '../core/api.js';
-import { modules, categorySeeds } from '../features/modules.js';
+import { repository, updateProductLocationStocks } from '../core/api.js';
 import MasterSelect from './MasterSelect.jsx';
 import useMasterList from './useMasterList.js';
 import ProductPricingFields from '../features/ProductPricingFields.jsx';
@@ -107,10 +106,10 @@ function SalesProductsCell({ sale, productsById }) {
 
 export default function CrudPage({ config, onExportAccess }) {
   const repo = useMemo(
-    () => repository(config.resource, config.seed),
+    () => repository(config.resource),
     [config],
   );
-  const productsRepo = useMemo(() => repository('products', modules.products.seed), []);
+  const productsRepo = useMemo(() => repository('products'), []);
   const [rows, setRows] = useState([]);
   const [productsById, setProductsById] = useState({});
   const [query, setQuery] = useState('');
@@ -142,11 +141,15 @@ export default function CrudPage({ config, onExportAccess }) {
     { key: 'totalPrice', label: 'Price (₹)' }, { key: 'totalQuantity', label: 'Pack quantity' },
     { key: 'parents', label: 'Linked parents' },
     { key: 'status', label: 'Status' },
-  ] : config.fields;
+  ] : config.resource === 'promoters'
+    ? config.fields.filter(field => ['employeeCode','name','locationId','mobile','status'].includes(field.key))
+    : config.resource === 'attendance'
+      ? config.fields.filter(field => ['recordType','promoter','location','date','verifiedMinutes','status'].includes(field.key))
+      : config.fields;
   const { options: locationOptions, error: locationError, loading: locationsLoading, create: createLocation } =
-    useMasterList('locations', modules.locations.seed, ['products', 'promoters'].includes(config.resource));
+    useMasterList('locations', ['products', 'promoters'].includes(config.resource));
   const { options: categoryOptions, error: categoryError, loading: categoriesLoading, create: createCategory } =
-    useMasterList('categories', categorySeeds, config.resource === 'products');
+    useMasterList('categories', config.resource === 'products');
 
 
   async function load() {
@@ -235,7 +238,7 @@ export default function CrudPage({ config, onExportAccess }) {
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(page, pages);
   const visible = filtered.slice((current - 1) * size, current * size);
-  const protectedRecord = !demo && ['sales', 'attendance'].includes(config.resource);
+  const protectedRecord = ['sales', 'attendance'].includes(config.resource);
 
   function open(mode, row) {
     setDeleteResult(null);
@@ -243,9 +246,10 @@ export default function CrudPage({ config, onExportAccess }) {
         ? { ...row }
         : Object.fromEntries(config.fields.map((field) => [
             field.key,
-            field.key === 'shiftTimezone' ? 'Asia/Kolkata'
+            field.key === 'targetHours' ? 8
+            : field.key === 'shiftTimezone' ? 'Asia/Kolkata'
             : field.key === 'shiftStartsAt' ? '09:00'
-            : field.key === 'shiftEndsAt' ? '18:00'
+            : field.key === 'shiftEndsAt' ? '17:00'
             : field.type === 'select'
               ? field.options[0]
             : field.key === 'geofenceRadiusMeters' ? 10
@@ -255,7 +259,7 @@ export default function CrudPage({ config, onExportAccess }) {
           ]));
     if (config.resource === 'products') {
       const role = row ? productRole(row) : 'PARENT';
-      draft = { ...draft, role, pricingMode: role === 'CHILD' ? 'DEPENDENT' : 'FIXED',
+      draft = { ...draft, role,
         name: row?.name || '', imageUrl: row?.imageUrl || '', status: row?.status || 'Active',
         totalPrice: row ? row.totalPrice ?? row.price ?? '' : '', totalQuantity: row ? row.totalQuantity ?? 1 : '',
         parentIds: row ? [...parentIdsFor(row)] : [] };
@@ -272,15 +276,7 @@ export default function CrudPage({ config, onExportAccess }) {
     setBusy(true);
     try {
       const draft = config.resource === 'products' ? prepareProductPricing(modal.row, rows) : modal.row;
-      const record = config.resource === 'products' && !draft.id
-        ? {
-            ...draft,
-            locationStocks: locationOptions.map(location => ({ locationId: location.id, locationName: location.name, stock: 0 })),
-            stock: 0,
-            stockByLocation: locationOptions.map(location => `${location.name}: 0`).join(' · '),
-          }
-        : draft;
-      await repo.save(record);
+      await repo.save(draft);
       setModal(null);
       await load();
     } catch (e) {
@@ -292,9 +288,7 @@ export default function CrudPage({ config, onExportAccess }) {
 
   async function createParentForChild(draft) {
     const prepared = prepareProductPricing({ ...draft, role: 'PARENT' }, rows);
-    const saved = await repo.save({ ...prepared, stock: 0,
-      locationStocks: locationOptions.map(location => ({ locationId: location.id, locationName: location.name, stock: 0 })),
-      stockByLocation: locationOptions.map(location => location.name + ': 0').join(' | ') });
+    const saved = await repo.save(prepared);
     setRows(currentRows => [...currentRows.filter(row => row.id !== saved.id), saved]);
     setModal(current => current && ({ ...current, row: { ...current.row,
       parentIds: [...new Set([...parentIdsFor(current.row), saved.id])] } }));
@@ -316,14 +310,9 @@ export default function CrudPage({ config, onExportAccess }) {
     setBusy(true);
     setError('');
     try {
-      const stockLocations = locationOptions.map(location => ({
-        locationId: location.id,
-        locationName: location.name,
-        stock: stockValues.find(value => value.locationId === location.id)?.stock ?? 0,
-      }));
-      const unassigned = stockProduct.locationStocks?.find(location => location.locationId === '__unassigned__');
-      if (unassigned) stockLocations.push(unassigned);
-      await updateProductLocationStocks({ ...stockProduct, locationStocks: stockLocations }, stockValues);
+      const changed = stockValues.filter(value =>
+        value.stock !== (stockProduct.locationStocks?.find(item => item.locationId === value.locationId)?.stock ?? 0));
+      if (changed.length) await updateProductLocationStocks(stockProduct, changed);
       setStockProduct(null);
       await load();
     } catch (e) {
@@ -339,8 +328,7 @@ export default function CrudPage({ config, onExportAccess }) {
     if (!requested.length) return;
     if (config.resource === 'locations') {
       const locationNames = requested.map(id => rows.find(row => row.id === id)?.name || 'this location');
-      if (!window.confirm(`Deleting ${locationNames.join(', ')} will unlink promoter assignments, move any stock to Unassigned, and keep saved location names in history. Continue?`)) return;
-      if (!window.confirm(`Are you sure you want to delete ${requested.length} location(s)? This cannot be undone.`)) return;
+      if (!window.confirm(`Deleting ${locationNames.join(', ')} will unlink promoter assignments and keep historical names. Locations with stock or sales cannot be deleted. Continue?`)) return;
     }
     let productChildrenToDelink = [];
     if (config.resource === 'products') {
@@ -355,11 +343,10 @@ export default function CrudPage({ config, onExportAccess }) {
       ? `Delete ${requested.length} sale record(s)? Confirmed sales will be removed from reports and their quantities restored to the recorded kiosk. Older sales without a recorded kiosk cannot be deleted.`
       : `Delete ${requested.length} record(s)?`;
     if (config.resource !== 'locations' && !productChildrenToDelink.length && !window.confirm(deletePrompt)) return;
-    // Remove selected dependent products before their selected price sources.
-    // If a dependent cannot be removed, the source remains protected by the API.
+    // Delete selected children first so the parent foreign key stays valid.
     if (config.resource === 'products') requested.sort((a, b) =>
-      Number(rows.find(row => row.id === b)?.pricingMode === 'DEPENDENT') -
-      Number(rows.find(row => row.id === a)?.pricingMode === 'DEPENDENT'),
+      Number(productRole(rows.find(row => row.id === b)) === 'CHILD') -
+      Number(productRole(rows.find(row => row.id === a)) === 'CHILD'),
     );
     setBusy(true);
     setError('');
@@ -367,10 +354,11 @@ export default function CrudPage({ config, onExportAccess }) {
     const deleted = new Set();
     const failures = [];
     try {
+      if (productChildrenToDelink.length && !window.confirm(deletePrompt)) return;
       for (const child of productChildrenToDelink) {
         const parentIds = parentIdsFor(child).filter(id => !requested.includes(id));
         try {
-          await repo.save({ ...child, parentIds });
+          await repo.save({ id: child.id, parentIds });
         } catch (failure) {
           const name = child.name || child.sku || child.id;
           failures.push({ id: child.id, name, reason: `Could not remove its parent links: ${failure.message}` });
@@ -382,9 +370,6 @@ export default function CrudPage({ config, onExportAccess }) {
           setDeleteResult({ total: requested.length, deleted: 0, failures });
           return;
         }
-        const refreshedRows = await repo.list();
-        setRows(refreshedRows);
-        if (!window.confirm(`The child products are delinked. Sure you want to delete ${requested.length} record(s)?`)) return;
       }
       for (const id of requested) {
         try {
@@ -481,9 +466,7 @@ export default function CrudPage({ config, onExportAccess }) {
         onChange={(id, saved) => {
           const choice = saved || options.find(option => option.id === id);
           setModal(currentModal => currentModal && ({ ...currentModal, row: { ...currentModal.row,
-            ...(category ? { categoryId: id, category: choice?.name || '',
-              ...(id !== currentModal.row.categoryId ? { subcategoryId: '', subcategory: '' } : {}),
-            } : { locationId: id, location: choice?.name || '' }),
+            ...(category ? { categoryId: id, category: choice?.name || '' } : { locationId: id, location: choice?.name || '' }),
           } }));
         }} />;
     }
@@ -492,7 +475,7 @@ export default function CrudPage({ config, onExportAccess }) {
         {field.options.map(option => <option key={option}>{option}</option>)}
       </select>
       : <input readOnly={readOnly || (config.resource === 'products' && field.key === 'stockByLocation')}
-        required={!['departure', 'arrival', 'stockByLocation', 'imageUrl', 'latitude', 'longitude'].includes(field.key)} type={field.type}
+        required={!['mobile', 'email', 'departure', 'arrival', 'stockByLocation', 'imageUrl', 'latitude', 'longitude'].includes(field.key)} type={field.type}
         min={field.min ?? (field.type === 'number' ? 0 : undefined)} max={field.max} step={field.step ?? (field.type === 'number' ? 'any' : undefined)}
         value={config.resource === 'sales' && field.key === 'date' ? recordDate(modal.row) : config.resource === 'sales' && field.key === 'time' ? recordTime(modal.row) : modal.row[field.key] ?? ''}
         onChange={event => setModal({ ...modal, row: { ...modal.row, [field.key]: field.type === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value } })} />}
@@ -519,9 +502,8 @@ export default function CrudPage({ config, onExportAccess }) {
             <option value="__add_new__">+ Add new location...</option>
           </select>
         </label>}
-        {selected.length > 0 && !protectedRecord && <button className="red" disabled={busy} onClick={() => remove(selected)}><Trash2 />{selected.length} selected · Delete</button>}
-        {selected.length > 0 && config.resource === 'sales' && <button className="red" disabled={busy} onClick={() => remove(selected)}><Trash2 />{selected.length} selected · Delete</button>}
-        <button className="blue" onClick={() => setFilter(!filter)}><Filter />Filter</button>
+        {selected.length > 0 && config.resource !== 'attendance' && <button className="red" disabled={busy} onClick={() => remove(selected)}><Trash2 />{selected.length} selected · Delete</button>}
+        {config.resource !== 'locations' && <button className="blue" onClick={() => setFilter(!filter)}><Filter />Filter</button>}
         <button className="plain" onClick={load}><RefreshCw />Refresh</button>
         <div className="spacer" />
         <input aria-label="Search records" placeholder="Search records…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
@@ -575,7 +557,7 @@ export default function CrudPage({ config, onExportAccess }) {
             <td><div className="actions">
               <button title="View" aria-label="View" onClick={() => open('view', row)}><Eye /></button>
               {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => { setStockProduct(row); setStockLocationId(locationOptions[0]?.id || ''); setStockValues(locationOptions.map(location => ({ locationId: location.id, stock: row.locationStocks?.find(stock => stock.locationId === location.id)?.stock ?? 0 }))); setError(''); }}><Warehouse /></button>}
-              {onExportAccess && !demo && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}
+              {onExportAccess && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}
               {!protectedRecord && <><button title="Edit" aria-label="Edit" onClick={() => open('edit', row)}><Pencil /></button><button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button></>}
               {config.resource === 'sales' && protectedRecord && <button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button>}
             </div></td>
@@ -604,7 +586,12 @@ export default function CrudPage({ config, onExportAccess }) {
                 {modal.row.sku && <label>SKU<input readOnly value={modal.row.sku} /></label>}
               </div>
             </details>
-          </> : <div className="formgrid">{config.fields.map(renderRecordField)}</div>}
+          </> : <div className="formgrid">{config.fields.map(renderRecordField)}
+            {config.resource === 'promoters' && modal.mode === 'new' &&
+              <label>Initial password<input type="password" autoComplete="new-password" required minLength={12} maxLength={72}
+                placeholder="At least 12 characters" value={modal.row.initialPassword || ''}
+                onChange={event => setModal({ ...modal, row: { ...modal.row, initialPassword: event.target.value } })} /></label>}
+          </div>}
 
           {locationError && <p className="error" role="alert">Unable to load kiosk locations: {locationError}</p>}
           {error && <p className="error">{error}</p>}

@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {Download,X} from 'lucide-react';
-import {demo,repository,request} from '../core/api.js';
+import {repository,request} from '../core/api.js';
 import './sql-import.css';
 
 const stockFor=(candidate,product)=>product.locationStocks?.find(item=>candidate.locationId?item.locationId===candidate.locationId:item.locationName===candidate.location)?.stock??0;
@@ -9,7 +9,7 @@ export default function AccessExport({candidate,revision,onClose}){
   const [sourceRevision,setSourceRevision]=useState(0);
   const [products,setProducts]=useState([]),[selected,setSelected]=useState([]),[password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState('');
   useEffect(()=>{const refresh=()=>setSourceRevision(value=>value+1);window.addEventListener('kiosk-records-changed',refresh);return()=>window.removeEventListener('kiosk-records-changed',refresh);},[]);
-  useEffect(()=>{if(demo)return;let current=true;repository('products').list().then(catalog=>{if(!current)return;const active=catalog.filter(product=>product.status==='Active'&&product.productType==='SALE');setProducts(active);setSelected(values=>values.filter(productId=>active.some(product=>product.id===productId)));}).catch(failure=>current&&setError(failure.message));return()=>{current=false;};},[revision,sourceRevision]);
+  useEffect(()=>{let current=true;repository('products').list().then(catalog=>{if(!current)return;const active=catalog.filter(product=>product.status==='Active'&&product.productType==='SALE');setProducts(active);setSelected(values=>values.filter(productId=>active.some(product=>product.id===productId)));}).catch(failure=>current&&setError(failure.message));return()=>{current=false;};},[revision,sourceRevision]);
   const parents=products.filter(product=>product.role!=='CHILD');
   const children=products.filter(product=>product.role==='CHILD');
   const includedIds=new Set(selected);
@@ -46,7 +46,7 @@ export default function AccessExport({candidate,revision,onClose}){
       <div className="access-export-body">
         <p>Create a password-protected login CSV for this promoter's offline mobile access.</p>
         <div className="access-candidate"><strong>{candidate.name}</strong><span>{candidate.employeeCode}</span></div>
-        {!demo&&<form onSubmit={submit}>
+        <form onSubmit={submit}>
           <div className="accessfields">
             <label>File password<input required type="password" minLength={4} maxLength={200} autoComplete="new-password" value={password} disabled={busy} onChange={event=>setPassword(event.target.value)}/></label>
             <label>Confirm password<input required type="password" minLength={4} maxLength={200} autoComplete="new-password" value={confirm} disabled={busy} onChange={event=>setConfirm(event.target.value)}/></label>
@@ -61,7 +61,7 @@ export default function AccessExport({candidate,revision,onClose}){
             {includedProducts.length>selected.length&&<p className="access-child-note">{includedProducts.length} products will be included, including linked parent packs or children needed for the selected products.</p>}
           </fieldset>
           <footer className="access-export-actions"><button type="button" className="plain" onClick={onClose} disabled={busy}>Cancel</button><button className="blue" disabled={busy||!selected.length}><Download/>{busy?'Creating CSV...':'Download login CSV'}</button></footer>
-        </form>}
+        </form>
         {error&&<p className="error" role="alert">{error}</p>}{success&&<p className="access-success" role="status">{success}</p>}
       </div>
     </section>

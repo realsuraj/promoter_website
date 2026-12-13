@@ -12,7 +12,7 @@ export default function ProductPricingFields({ product, products, onChange, onCr
   const visible = parents.filter(parent => (parent.name + ' ' + (parent.sku || '')).toLowerCase().includes(search.toLowerCase()));
   return <section className="product-details" aria-label="Product details">
     <label>Product kind<select value={role} disabled={readOnly || lockRole} onChange={event => {
-      change({ role: event.target.value, pricingMode: event.target.value === 'CHILD' ? 'DEPENDENT' : 'FIXED' });
+      change({ role: event.target.value });
       if (event.target.value === 'CHILD' && !parents.length) setPrompt(true);
     }}><option value="PARENT">Parent</option><option value="CHILD">Child</option></select></label>
     <div className="product-detail-grid">

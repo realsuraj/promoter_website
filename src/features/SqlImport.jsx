@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import {Upload} from 'lucide-react';
-import {demo,importSales} from '../core/api.js';
+import {importSales} from '../core/api.js';
 import './sql-import.css';
 
 export default function SqlImport({onImported}){
@@ -16,10 +16,10 @@ export default function SqlImport({onImported}){
     {open&&<form onSubmit={submit}>
       <p>Choose the mobile return CSV. Records must belong to an admin-issued candidate file and use its assigned products. Existing records are skipped; an open presence record can be updated with its checkout time.</p>
       <p>Original sale dates and prices are preserved. The complete import is saved together; errors leave your data unchanged.</p>
-      {!demo&&<div className="importcontrols">
+      <div className="importcontrols">
         <label>CSV backup <input type="file" accept=".csv,text/csv" required disabled={busy} onChange={event=>{setFiles(Array.from(event.target.files));setError('');setResult(null);}}/></label>
         <button className="green" type="submit" disabled={busy||!files.length}>{busy?'Importing…':'Import sales and presence'}</button>
-      </div>}
+      </div>
     </form>}
     {error&&<p className="error" role="alert">{error}</p>}
     {result&&<p role="status">Imported {result.salesAdded} sales, {result.presenceAdded} check-ins, and {result.locationSamplesAdded||0} GPS samples. Updated {result.presenceUpdated} checkouts. Skipped {result.salesSkipped} sales, {result.presenceSkipped} check-ins, and {result.locationSamplesSkipped||0} GPS samples already saved.</p>}

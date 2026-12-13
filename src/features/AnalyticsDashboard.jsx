@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowDownRight, ArrowUpRight, Award, Boxes, CircleDollarSign, Package, RefreshCw, ShoppingBag, Users } from 'lucide-react';
 import { repository } from '../core/api.js';
-import { modules } from './modules.js';
 
 const money = value => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0);
 const number = value => new Intl.NumberFormat('en-IN').format(value || 0);
@@ -26,9 +25,9 @@ export default function AnalyticsDashboard({ revision }) {
     setLoading(true); setError('');
     try {
       const [sales, promoters, products] = await Promise.all([
-        repository('sales', modules.sales.seed).list(),
-        repository('promoters', modules.promoters.seed).list(),
-        repository('products', modules.products.seed).list(),
+        repository('sales').list(),
+        repository('promoters').list(),
+        repository('products').list(),
       ]);
       setData({ sales, promoters, products });
     } catch (failure) { setError(failure.message || 'Unable to load dashboard data.'); }

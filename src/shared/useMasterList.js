@@ -4,8 +4,8 @@ import { repository } from '../core/api.js';
 const nameKey = name => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
 const sorted = rows => [...rows].sort((a, b) => a.name.localeCompare(b.name));
 
-export default function useMasterList(resource, seed, enabled) {
-  const repo = useMemo(() => repository(resource, seed), [resource, seed]);
+export default function useMasterList(resource, enabled) {
+  const repo = useMemo(() => repository(resource), [resource]);
   const [options, setOptions] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);

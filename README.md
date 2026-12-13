@@ -4,11 +4,13 @@
 
 Start the Java service in `../java-backend`, then run `npm install` and `npm run dev`. Vite proxies `/api` to `http://localhost:8080`. `npm run build` creates `dist/`.
 
-API mode is the default. Copy `.env.example` to `.env` to configure the API URL. Set `VITE_DEMO_MODE=true` only to use local browser fixtures.
+The console uses the Java API. Copy `.env.example` to `.env` to configure its URL. Configure the initial administrator with `ADMIN_USERNAME` and `ADMIN_PASSWORD` in the Java backend environment.
 
-The console signs in through `/api/v1/auth/login` and reads shared sales, products, promoters, and attendance data from the Java API. It allows admin edits to products and promoters. Sales and attendance are read-only. Configure the initial administrator with `ADMIN_USERNAME` and `ADMIN_PASSWORD` in the Java backend environment. Newly created promoter accounts use their employee ID and initial password `demo1234`.
+Create locations first. Each promoter needs an assigned location and an initial password of at least 12 characters. The employee ID is the login. The promoter list shows the main assignment and contact fields. Open **View** or **Edit** for shift and geofence settings.
 
-Manage kiosks in **Locations** first. Promoters select a location from this master list, and product stock is assigned against the same location IDs. Deleting a location asks for two confirmations, unlinks promoter and history references, and moves its stock to **Unassigned**.
+**Inventory** shows stock for physical kiosks only. The unassigned location and its balances have been removed. Editing a balance sets its absolute quantity. A location can be deleted only when it has no stock or sales history. Deletion unlinks promoter assignments and preserves historical names.
+
+Sales can be voided with confirmation, which restores confirmed quantities to the recorded kiosk. Presence records are read-only. After a database reset that cleared issued assignments, export new login files before resuming offline sales.
 
 ## Parent and child products
 
@@ -42,7 +44,7 @@ Demo products are initialized only when browser storage has no catalog; refreshi
 
 ## Issue candidate files
 
-Create products and a candidate profile with an assigned location. In **Promoters**, use **Export login CSV**, select the candidate and assigned products, and set a 4–200 character password. The download is a password-encrypted CSV envelope; give it and the password to the candidate. Candidate files require API mode.
+Create products and a candidate profile with an assigned location. In **Promoters**, use **Export login CSV**, select the candidate and assigned products, and set a 4–200 character password. The download is a password-encrypted CSV envelope; give it and the password to the candidate. Only registered assignments can be imported.
 
 Kiosk latitude and longitude are optional in the promoter form. Set both coordinates to enable geofence-based location verification and check-in; without them, the promoter profile can still be saved, but location verification is unavailable. The allowed distance defaults to 10 meters and can be changed in the form.
 
