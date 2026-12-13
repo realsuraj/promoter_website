@@ -86,6 +86,10 @@ export async function importSales(files) {
   return request('/admin/import/sales', 'POST', body);
 }
 
+export function recordReportExport(resource, filename, rows, filters) {
+  return request('/admin/report-exports', 'POST', { resource, filename, rows, filters });
+}
+
 export function updateProductLocationStocks(product, stocks) {
   return request('/admin/products/' + encodeURIComponent(product.id) + '/stock', 'PATCH', { stocks });
 }

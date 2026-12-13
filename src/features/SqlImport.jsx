@@ -3,13 +3,13 @@ import {Upload} from 'lucide-react';
 import {importSales} from '../core/api.js';
 import './sql-import.css';
 
-export default function SqlImport({onImported}){
+export default function SqlImport({onImported,onFinished}){
   const [open,setOpen]=useState(false),[files,setFiles]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null);
   async function submit(event){
     event.preventDefault();setBusy(true);setError('');setResult(null);
     try{const summary=await importSales(files);setResult(summary);setFiles([]);event.target.reset();onImported();}
     catch(failure){setError(failure.message);}
-    finally{setBusy(false);}
+    finally{setBusy(false);onFinished?.();}
   }
   return <section className="importpanel panel">
     <button className="blue" onClick={()=>setOpen(!open)} aria-expanded={open}><Upload/>Import sales &amp; presence</button>

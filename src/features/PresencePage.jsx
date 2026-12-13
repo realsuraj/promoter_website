@@ -1,6 +1,6 @@
 import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, RefreshCw } from 'lucide-react';
-import { request } from '../core/api.js';
+import { recordReportExport, request } from '../core/api.js';
 import SqlImport from './SqlImport.jsx';
 
 const labels = {
@@ -150,10 +150,12 @@ export default function PresencePage() {
           }
         }
       }
+      const filename='attendance-'+from+'-to-'+to+'.csv';
+      await recordReportExport('ATTENDANCE',filename,data.length-1,{from,to,promoterId,search:query.slice(0,200)});
       const url=URL.createObjectURL(new Blob(['\uFEFF'+data.map(row => data[0].map((_,index) => cell(row[index])).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
       const link=document.createElement('a');
       link.href=url;
-      link.download='attendance-'+from+'-to-'+to+'.csv';
+      link.download=filename;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
     } catch (failure) { setError('Could not export attendance. '+failure.message); }

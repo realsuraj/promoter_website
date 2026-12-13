@@ -3,7 +3,7 @@ import {
   Plus, Filter, Download, Eye, Pencil, Trash2, X, ChevronLeft, Warehouse, Package,
   ChevronRight, RefreshCw, KeyRound,
 } from 'lucide-react';
-import { repository, updateProductLocationStocks } from '../core/api.js';
+import { recordReportExport, repository, updateProductLocationStocks } from '../core/api.js';
 import MasterSelect from './MasterSelect.jsx';
 import useMasterList from './useMasterList.js';
 import ProductPricingFields from '../features/ProductPricingFields.jsx';
@@ -123,6 +123,7 @@ export default function CrudPage({ config, onExportAccess }) {
   const [sort, setSort] = useState(null);
   const [modal, setModal] = useState(null);
   const [exportOptions, setExportOptions] = useState(null);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const [deleteResult, setDeleteResult] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -389,7 +390,7 @@ export default function CrudPage({ config, onExportAccess }) {
     }
   }
 
-  function exportCsv(options) {
+  async function exportCsv(options) {
     const escape = (value) => `"${String(value ?? '').replace(/^[=+@-]/, "'$&").replaceAll('"', '""')}"`;
     let exportRows = filtered;
     if (config.resource === 'sales' && options) {
@@ -418,17 +419,35 @@ export default function CrudPage({ config, onExportAccess }) {
         )).join(','),
       ),
     ].join('\n');
-    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
-    const anchor = document.createElement('a');
     const name = (options?.name || config.resource)
       .trim()
       .replace(/[\\/:*?"<>|]+/g, '-')
       .replace(/\s+/g, '-');
-    anchor.href = url;
-    anchor.download = `${name || config.resource}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    setExportOptions(null);
+    const filename = `${name || config.resource}.csv`;
+    const resources = { products: 'PRODUCT', locations: 'LOCATION', promoters: 'PROMOTER', sales: 'SALES' };
+    const filters = { search: query.slice(0, 200), status, locationId: locationFilterId };
+    if (config.resource === 'sales') Object.assign(filters, {
+      promoter: salesFilters.promoter, product: salesFilters.product.slice(0, 200),
+      from: salesFilters.fromDate, to: salesFilters.toDate, minAmount: salesFilters.minAmount,
+      maxAmount: salesFilters.maxAmount, amountOrder: salesFilters.amountOrder,
+      ...(options?.rangeType === 'days' ? { reportFrom: options.fromDay, reportTo: options.toDay }
+        : { fromTime: options?.fromTime, toTime: options?.toTime }),
+    });
+    setExporting(true);
+    try {
+      await recordReportExport(resources[config.resource], filename, exportRows.length, filters);
+      const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setExportOptions(null);
+    } catch (failure) {
+      setError('Could not export CSV. ' + failure.message);
+    } finally {
+      setExporting(false);
+    }
   }
 
   function beginExport() {
@@ -507,7 +526,7 @@ export default function CrudPage({ config, onExportAccess }) {
         <button className="plain" onClick={load}><RefreshCw />Refresh</button>
         <div className="spacer" />
         <input aria-label="Search records" placeholder="Search records…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
-        <button className="blue" onClick={beginExport}><Download />Export</button>
+        <button className="blue" disabled={exporting || loading} onClick={beginExport}><Download />{exporting ? 'Exporting…' : 'Export'}</button>
       </div>
       {filter && <div className="filters">
         <label>Status <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
@@ -650,7 +669,7 @@ export default function CrudPage({ config, onExportAccess }) {
             </>}
           </div>
           {error && <p className="error">{error}</p>}
-          <footer><button type="button" className="plain" onClick={() => setExportOptions(null)}>Cancel</button><button className="blue">Export CSV</button></footer>
+          <footer><button type="button" className="plain" disabled={exporting} onClick={() => setExportOptions(null)}>Cancel</button><button className="blue" disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</button></footer>
         </form>
       </section>
     </div>}
