@@ -1,13 +1,34 @@
 const base = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 let token = null;
-let refreshToken = null;
 let refreshInFlight = null;
+let sessionVersion = 0;
+const sessionChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('kiosk-admin-session') : null;
 const changed = () => window.dispatchEvent(new Event('kiosk-records-changed'));
 
+function sessionChanged(user) {
+  window.dispatchEvent(new CustomEvent('kiosk-session-changed', { detail: user }));
+}
+
+function clearSession() {
+  sessionVersion++;
+  token = null;
+  sessionChanged(null);
+}
+
+if (sessionChannel) sessionChannel.onmessage = event => {
+  if (event.data === 'logout') clearSession();
+};
+
+function sessionLock(work) {
+  return navigator.locks ? navigator.locks.request('kiosk-admin-session', work) : work();
+}
+
 export async function request(path, method = 'GET', body, allowRefresh = true) {
+  const sentToken = token;
+  const authRequest = path.startsWith('/auth/');
   const multipart = body instanceof FormData;
   const response = await fetch(base + path, { method, credentials: 'include',
-    headers: { Accept: 'application/json', ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    headers: { Accept: 'application/json', ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}), ...(!authRequest && sentToken ? { Authorization: 'Bearer ' + sentToken } : {}) },
     ...(body ? { body: multipart ? body : JSON.stringify(body) } : {}) });
   const text = await response.text();
   let data = null;
@@ -18,20 +39,45 @@ export async function request(path, method = 'GET', body, allowRefresh = true) {
       data = { message: text.trim() };
     }
   }
-  if (response.status === 401 && allowRefresh && token && refreshToken && !path.startsWith('/auth/')) {
-    await renewSession();
+  if (response.status === 401 && allowRefresh && !authRequest) {
+    // A parallel request may already have renewed this access token.
+    if (!token || token === sentToken) await renewSession();
     return request(path, method, body, false);
   }
-  if (!response.ok) throw new Error(data?.message || 'Request failed (' + response.status + ')');
+  if (!response.ok) {
+    if (response.status === 401 && !authRequest && !allowRefresh) clearSession();
+    const error = new Error(data?.message || data?.error || 'Request failed (' + response.status + ')');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
 async function renewSession() {
-  if (!refreshInFlight) refreshInFlight = request('/auth/refresh', 'POST', { refreshToken }, false)
-    .then(data => { token = data.accessToken; refreshToken = data.refreshToken; return data; })
-    .catch(error => { token = null; refreshToken = null; throw error; })
-    .finally(() => { refreshInFlight = null; });
+  if (!refreshInFlight) {
+    const version = sessionVersion;
+    refreshInFlight = sessionLock(async () => {
+      if (version !== sessionVersion) throw new Error('Session changed. Please try again.');
+      const data = await request('/auth/admin/refresh', 'POST', {}, false);
+      if (version !== sessionVersion) throw new Error('Session changed. Please try again.');
+      token = data.accessToken;
+      sessionChanged(data.user);
+      return data;
+    }).catch(error => {
+      // Network failures and service restarts must not discard a valid session.
+      if (version === sessionVersion && [401, 403].includes(error.status)) clearSession();
+      throw error;
+    }).finally(() => { refreshInFlight = null; });
+  }
   return refreshInFlight;
+}
+
+export async function restoreSession() {
+  try { return (await renewSession()).user; }
+  catch (error) {
+    if ([401, 403].includes(error.status)) return null;
+    throw error;
+  }
 }
 
 export async function importSales(files) {
@@ -49,18 +95,18 @@ export function updateProductMinimumStock(product, minimumStock) {
 }
 
 export async function login(username, password) {
-  const data = await request('/auth/login', 'POST', { username, password });
-  if (data?.user?.role !== 'ADMIN') {
-    if (data?.refreshToken) await request('/auth/logout', 'POST', { refreshToken: data.refreshToken }, false);
-    throw new Error('This account does not have administrator access.');
-  }
-  token = data.accessToken;
-  refreshToken = data.refreshToken;
-  return data.user || { name: username };
+  return sessionLock(async () => {
+    const data = await request('/auth/admin/login', 'POST', { username, password }, false);
+    sessionVersion++;
+    token = data.accessToken;
+    sessionChanged(data.user);
+    return data.user;
+  });
 }
 export async function logout() {
-  try { if (refreshToken) await request('/auth/logout', 'POST', { refreshToken }, false); }
-  finally { token = null; refreshToken = null; }
+  await sessionLock(() => request('/auth/admin/logout', 'POST', {}, false));
+  clearSession();
+  sessionChannel?.postMessage('logout');
 }
 
 export function repository(resource) {

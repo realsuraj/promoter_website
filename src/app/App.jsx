@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Store, ShoppingCart, Package, Users, MapPin, Menu, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse } from 'lucide-react';
-import { login, logout } from '../core/api.js';
+import { Store, ShoppingCart, Package, Users, MapPin, Menu, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck } from 'lucide-react';
+import { login, logout, restoreSession } from '../core/api.js';
 import { modules } from '../features/modules.js';
 import CrudPage from '../shared/CrudPage.jsx';
 import SqlImport from '../features/SqlImport.jsx';
 import AccessExport from '../features/AccessExport.jsx';
 import AnalyticsDashboard from '../features/AnalyticsDashboard.jsx';
 import InventoryPage from '../features/InventoryPage.jsx';
+import AdminsPage from '../features/AdminsPage.jsx';
+import PresencePage from '../features/PresencePage.jsx';
 
 const icons = { locations: MapPin, sales: ShoppingCart, products: Package, promoters: Users, presence: MapPin };
 
@@ -25,14 +27,37 @@ function Login({ onLogin }) {
 
 export default function App() {
   const [user, setUser] = useState(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const [sessionError, setSessionError] = useState('');
+  const [sessionAttempt, setSessionAttempt] = useState(0);
   const [active, setActive] = useState('dashboard');
   const [collapsed, setCollapsed] = useState(false);
   const [revision, setRevision] = useState(0);
   const [accessCandidate, setAccessCandidate] = useState(null);
   useEffect(() => {
-    const sync = () => { const key = location.hash.slice(1); setActive(key === 'inventory' || (key && modules[key]) ? key : 'dashboard'); };
+    let active = true;
+    setSessionLoading(true);
+    setSessionError('');
+    restoreSession().then(restored => { if (active) setUser(restored); })
+      .catch(() => { if (active) setSessionError('Unable to reconnect to the server. Your session has been kept.'); })
+      .finally(() => { if (active) setSessionLoading(false); });
+    const sync = event => {
+      setUser(event.detail);
+      setSessionError('');
+      setAccessCandidate(null);
+    };
+    window.addEventListener('kiosk-session-changed', sync);
+    return () => { active = false; window.removeEventListener('kiosk-session-changed', sync); };
+  }, [sessionAttempt]);
+  useEffect(() => {
+    const sync = () => { const key = location.hash.slice(1); setActive(key === 'inventory' || key === 'admins' || (key && modules[key]) ? key : 'dashboard'); };
     sync(); window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
   }, []);
+  if (sessionLoading || (sessionError && !user)) return <main className="login"><section className="loginbox"><div className="loginbody">
+    <h1>{sessionLoading ? 'Restoring your session…' : 'Connection unavailable'}</h1>
+    {sessionError && <><p role="alert">{sessionError}</p><button className="blue" onClick={() => setSessionAttempt(value => value + 1)}>Retry connection</button></>}
+  </div></section></main>;
   if (!user) return <Login onLogin={setUser} />;
-  return <div className={`shell ${collapsed ? 'collapsed' : ''}`}><aside><div className="brand"><Store /><span>Kiosk <strong>Admin</strong></span></div><div className="navlabel">MANAGEMENT</div><nav><a href="#dashboard" className={active === 'dashboard' ? 'active' : ''} title="Dashboard"><LayoutDashboard /><span>Dashboard</span></a>{Object.entries(modules).map(([key, module]) => { const Icon = icons[key]; return <React.Fragment key={key}>{key === 'products' && <a href="#inventory" className={active === 'inventory' ? 'active' : ''} title="Inventory"><Warehouse /><span>Inventory</span></a>}<a href={`#${key}`} className={active === key ? 'active' : ''} title={module.title}><Icon /><span>{module.title}</span></a></React.Fragment>; })}</nav></aside><div className="workspace"><header className="topbar"><button title="Toggle menu" aria-label="Toggle menu" onClick={() => setCollapsed(!collapsed)}><Menu /></button><div className="spacer" /><UserCircle size={28} /><span>{user.name}</span><button title="Sign out" aria-label="Sign out" onClick={async () => { try { await logout(); } finally { setUser(null); } }}><LogOut /></button></header><main className="content">{active === 'dashboard' ? <AnalyticsDashboard revision={revision} /> : active === 'inventory' ? <InventoryPage key={`inventory-${revision}`} /> : <>{['sales', 'presence'].includes(active) && <SqlImport onImported={() => setRevision(value => value + 1)} />}<CrudPage key={`${active}-${revision}`} config={modules[active]} onExportAccess={active === 'promoters' ? setAccessCandidate : undefined} />{active === 'promoters' && accessCandidate && <AccessExport key={`${accessCandidate.id}-${revision}`} candidate={accessCandidate} revision={revision} onClose={() => setAccessCandidate(null)} />}</>}</main><div className="appfooter">Kiosk Admin · Promoter Management System</div></div></div>;
+  const page = active === 'admins' && user.role !== 'SUPER_ADMIN' ? 'dashboard' : active;
+  return <div className={`shell ${collapsed ? 'collapsed' : ''}`}><aside><div className="brand"><Store /><span>Kiosk <strong>Admin</strong></span></div><div className="navlabel">MANAGEMENT</div><nav>{user.role === 'SUPER_ADMIN' && <a href="#admins" className={page === 'admins' ? 'active' : ''} title="Admins"><ShieldCheck /><span>Admins</span></a>}<a href="#dashboard" className={page === 'dashboard' ? 'active' : ''} title="Dashboard"><LayoutDashboard /><span>Dashboard</span></a>{Object.entries(modules).map(([key, module]) => { const Icon = icons[key]; return <React.Fragment key={key}>{key === 'products' && <a href="#inventory" className={page === 'inventory' ? 'active' : ''} title="Inventory"><Warehouse /><span>Inventory</span></a>}<a href={`#${key}`} className={page === key ? 'active' : ''} title={module.title}><Icon /><span>{module.title}</span></a></React.Fragment>; })}</nav></aside><div className="workspace"><header className="topbar"><button title="Toggle menu" aria-label="Toggle menu" onClick={() => setCollapsed(!collapsed)}><Menu /></button><div className="spacer" /><UserCircle size={28} /><span>{user.name}</span>{user.role === 'SUPER_ADMIN' && <span className="admin-role super-admin-role">Super admin</span>}<button title="Sign out" aria-label="Sign out" onClick={async () => { try { await logout(); setSessionError(''); } catch { setSessionError('Unable to sign out. Reconnect and try again.'); } }}><LogOut /></button></header><main className="content">{sessionError && <p className="error" role="alert">{sessionError}</p>}{page === 'dashboard' ? <AnalyticsDashboard revision={revision} /> : page === 'admins' ? <AdminsPage /> : page === 'presence' ? <PresencePage /> : page === 'inventory' ? <InventoryPage key={`inventory-${revision}`} /> : <>{page === 'sales' && <SqlImport onImported={() => setRevision(value => value + 1)} />}<CrudPage key={`${page}-${revision}`} config={modules[page]} onExportAccess={page === 'promoters' ? setAccessCandidate : undefined} />{page === 'promoters' && accessCandidate && <AccessExport key={`${accessCandidate.id}-${revision}`} candidate={accessCandidate} revision={revision} onClose={() => setAccessCandidate(null)} />}</>}</main><div className="appfooter">Kiosk Admin · Promoter Management System</div></div></div>;
 }

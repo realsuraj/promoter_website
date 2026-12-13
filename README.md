@@ -53,3 +53,15 @@ Kiosk latitude and longitude are optional in the promoter form. Set both coordin
 In **Sales** or **Promoter Presence**, choose **Import sales & presence** and select the returned CSV. Imports accept only existing admin-issued assignments and their products/prices; they never create products or profiles. Repeated sales are skipped. A previously imported open check-in can be updated with its checkout time. Manual records show reported minutes separately from verified minutes. Validation errors roll back the complete import.
 
 After importing sales, export an updated candidate CSV to acknowledge those sales and refresh available stock on the mobile app.
+
+## Staying signed in
+
+Sign-in persists across page reloads, browser restarts and API restarts through an HttpOnly session cookie. Access tokens stay in memory. Sessions renew during use and expire after 30 days without renewal. Sign out to revoke the session and clear its cookie. A connection error keeps the saved session and provides a retry option. Serve the admin and API on the same site so cookie-based restoration works.
+
+## Managing admins
+
+Suraj has the Super admin role. The **Admins** sidebar entry is visible only to the super admin and contains the account list and **Create admin** form. New accounts require a username, full name and initial password of at least 12 characters. They receive the Admin role. Regular admins retain access to kiosk operations and cannot see or open account management. The API enforces the same restriction.
+
+## Daily promoter presence
+
+Promoter Presence shows one row per promoter and shift date with full-day, half-day or partial status, verified time against the assigned target, and the latest GPS state. **More** expands all 15-minute intervals and their evidence. Missing intervals remain visible. Date and promoter filters, daily CSV export, and a 30-second refresh are available. The shift time zone is shown beside timestamps. Reported punch times appear separately from verified GPS evidence.
