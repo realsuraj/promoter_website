@@ -10,7 +10,7 @@ import ProductPricingFields from '../features/ProductPricingFields.jsx';
 import PriceSourceDialog from '../features/PriceSourceDialog.jsx';
 import PromoterPasswordDialog from '../features/PromoterPasswordDialog.jsx';
 import { ProductTableCell, LinkedParentsDialog } from '../features/ProductTableCells.jsx';
-import { parentIdsFor, productRole, prepareProductPricing, productPricingValue } from '../features/productPricing.js';
+import { isProductAvailableAt, parentIdsFor, productRole, prepareProductPricing, productPricingValue } from '../features/productPricing.js';
 
 
 const today = () => {
@@ -151,6 +151,7 @@ export default function CrudPage({ config, onExportAccess }) {
       : config.fields;
   const { options: locationOptions, error: locationError, loading: locationsLoading, create: createLocation } =
     useMasterList('locations', ['products', 'promoters'].includes(config.resource));
+  const stockLocationOptions = stockProduct ? locationOptions.filter(location => isProductAvailableAt(stockProduct, location.id)) : [];
   const { options: categoryOptions, error: categoryError, loading: categoriesLoading, create: createCategory } =
     useMasterList('categories', config.resource === 'products');
 
@@ -298,6 +299,15 @@ export default function CrudPage({ config, onExportAccess }) {
       parentIds: [...new Set([...parentIdsFor(current.row), saved.id])] } }));
     await load();
     return saved;
+  }
+
+  function openLocationStock(product) {
+    const available = locationOptions.filter(location => isProductAvailableAt(product, location.id));
+    setStockProduct(product);
+    setStockLocationId(available[0]?.id || '');
+    setStockValues(available.map(location => ({ locationId: location.id,
+      stock: product.locationStocks?.find(balance => balance.locationId === location.id)?.stock ?? 0 })));
+    setError('');
   }
 
   async function saveLocationStocks(event) {
@@ -578,7 +588,7 @@ export default function CrudPage({ config, onExportAccess }) {
             {tableFields.map((field) => <td key={field.key} className={config.resource === 'products' ? `catalog-col-${field.key}` : config.resource === 'sales' && field.key === 'product' ? 'sales-products-cell' : undefined}>{config.resource === 'products' ? <ProductTableCell product={row} field={field.key} onShowParents={setParentDetails} /> : config.resource === 'sales' && field.key === 'product' && Array.isArray(row.items) && row.items.length ? <SalesProductsCell sale={row} productsById={productsById} /> : config.resource === 'promoters' && field.key === 'status' ? <button type="button" className={`promoter-status-toggle ${row.status === 'Active' ? 'is-active' : 'is-inactive'}`} aria-pressed={row.status === 'Active'} aria-label={`Set ${row.name} ${row.status === 'Active' ? 'inactive' : 'active'}`} title="Click to change status" disabled={busy} onClick={() => togglePromoterStatus(row)}><span className="promoter-status-knob" aria-hidden="true" />{row.status}</button> : field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 5 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 5)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
             <td><div className="actions">
               <button title="View" aria-label="View" onClick={() => open('view', row)}><Eye /></button>
-              {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => { setStockProduct(row); setStockLocationId(locationOptions[0]?.id || ''); setStockValues(locationOptions.map(location => ({ locationId: location.id, stock: row.locationStocks?.find(stock => stock.locationId === location.id)?.stock ?? 0 }))); setError(''); }}><Warehouse /></button>}
+              {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => openLocationStock(row)}><Warehouse /></button>}
               {onExportAccess && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}
               {config.resource === 'promoters' && <button title="Set online password" aria-label={`Set online password for ${row.name}`} disabled={busy} onClick={() => setPasswordPromoter(row)}><LockKeyhole /></button>}
               {!protectedRecord && <><button title="Edit" aria-label="Edit" onClick={() => open('edit', row)}><Pencil /></button><button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button></>}
@@ -602,7 +612,8 @@ export default function CrudPage({ config, onExportAccess }) {
         <header><h2>{modal.mode === 'new' ? 'New' : modal.mode === 'edit' ? 'Edit' : 'View'} {config.singular}</h2><button aria-label="Close" onClick={() => setModal(null)} disabled={busy}><X /></button></header>
         <form onSubmit={save}>
           {config.resource === 'products' ? <>
-            <ProductPricingFields product={modal.row} products={rows} readOnly={modal.mode === 'view' || busy}
+            <ProductPricingFields product={modal.row} products={rows} readOnly={modal.mode === 'view' || busy} creating={modal.mode === 'new'}
+              locations={locationOptions} locationsLoading={locationsLoading} locationError={locationError}
               onCreateParent={() => setCreatingParent(true)} onChange={row => setModal(current => current && ({ ...current, row }))} />
             <details className="product-admin-options"><summary>Category and administrative options</summary>
               <div className="formgrid">{renderRecordField({ key: 'category', label: 'Category (optional)', type: 'category' })}
@@ -626,14 +637,16 @@ export default function CrudPage({ config, onExportAccess }) {
         </form>
       </section>
     </div>}
-    {modal && creatingParent && <PriceSourceDialog onCreate={createParentForChild} onClose={() => setCreatingParent(false)} />}
+    {modal && creatingParent && <PriceSourceDialog onCreate={createParentForChild} onClose={() => setCreatingParent(false)}
+      locations={locationOptions} locationsLoading={locationsLoading} locationError={locationError} />}
     {stockProduct && <div className="overlay" onClick={() => !busy && setStockProduct(null)}>
       <section className="dialog" role="dialog" aria-modal="true" aria-label={`Kiosk stock for ${stockProduct.name}`} onClick={(event) => event.stopPropagation()}>
         <header><h2>Kiosk stock · {stockProduct.name}</h2><button aria-label="Close" onClick={() => setStockProduct(null)} disabled={busy}><X /></button></header>
         <form onSubmit={saveLocationStocks}>
           <div className="formgrid">
-            <MasterSelect label="Kiosk / location" singular="location" options={locationOptions} value={stockLocationId}
-              loading={locationsLoading} disabled={busy} error={locationError} onCreate={createLocation} onEditingChange={setMasterEditing}
+            <MasterSelect label="Kiosk / location" singular="location" options={stockLocationOptions} value={stockLocationId}
+              loading={locationsLoading} disabled={busy} error={locationError}
+              onCreate={stockProduct.locationIds == null ? createLocation : undefined} onEditingChange={setMasterEditing}
               onChange={id => {
                 setStockLocationId(id);
                 if (id) setStockValues(values => values.some(value => value.locationId === id) ? values : [

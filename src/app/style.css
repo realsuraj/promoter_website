@@ -19,6 +19,14 @@
 .minimum-stock-edit{display:flex;align-items:center;gap:7px;min-width:190px}.minimum-stock-edit input{width:85px!important}.minimum-stock-edit button{padding:6px 9px;font-size:11px;white-space:nowrap}
 .inventory-inactive{display:block;color:#626e7d;font-size:12px;margin-top:3px}
 .inventory-location-toolbar{padding:0 0 12px;border-bottom:0}
+.product-box-fields{display:grid;gap:10px;margin-top:18px}
+.product-details .product-box-toggle{flex-direction:row;align-items:center}
+.product-box-fields input[type=number]{width:min(200px,100%)}
+.product-box-fields .pricing-help{margin:0}
+.product-location-fields{border:1px solid #dfe5ec;border-radius:4px;margin:18px 0 0;padding:10px 12px;min-width:0}
+.product-location-fields legend{font-weight:500;padding:0 4px}
+.product-location-options{display:grid;gap:8px;max-height:160px;overflow:auto;margin-top:10px}
+.product-details .product-location-options label{flex-direction:row;align-items:center}
 .inventory-nav{position:relative}
 .inventory-nav-toggle{width:100%;justify-content:flex-start;gap:12px;padding:14px 17px;border:0;border-left:3px solid transparent;border-radius:0;background:none;color:inherit;text-align:left}
 .inventory-nav-toggle:hover{background:#1e2d3b}

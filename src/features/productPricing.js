@@ -1,5 +1,7 @@
 export const productRole = product => product?.role || 'PARENT';
 export const parentIdsFor = product => product.parentIds || [];
+export const isProductAvailableAt = (product, locationId) => product.locationIds == null || product.locationIds.includes(locationId);
+export const MAX_UNITS_PER_BOX = 2147483647;
 export const formatPrice = price => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 }).format(Number(price || 0));
 
 export function productPricingValue(product, field) {
@@ -29,6 +31,16 @@ export function prepareProductPricing(product, products) {
   const status = product.status || 'Active';
   if (status !== 'Active' && children.some(child => child.status === 'Active')) throw new Error('This parent has active children. Keep it active or deactivate those children first.');
   const common = { id: product.id, sku: product.sku, categoryId: product.categoryId || null, name, imageUrl, role, status, productType: product.productType || 'SALE' };
+  if (!product.id && product.locationIds != null) {
+    if (!product.locationIds.length) throw new Error('Choose at least one location for this product.');
+    common.locationIds = product.locationIds;
+  }
+  if (!product.id && product.hasBox) {
+    const unitsPerBox = Number(product.unitsPerBox);
+    if (!Number.isInteger(unitsPerBox) || unitsPerBox < 1 || unitsPerBox > MAX_UNITS_PER_BOX)
+      throw new Error('Units per box must be a whole number from 1 to 2,147,483,647.');
+    common.unitsPerBox = unitsPerBox;
+  }
   if (role === 'PARENT') {
     const totalPrice = Number(product.totalPrice ?? product.price);
     const totalQuantity = Number(product.totalQuantity);

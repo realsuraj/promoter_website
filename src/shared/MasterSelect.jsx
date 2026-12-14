@@ -55,7 +55,7 @@ export default function MasterSelect({ label, singular, options, value, onChange
       <option value="">{loading ? `Loading ${singular} list...` : `Select ${singular}`}</option>
       {value && !options.some(option => option.id === value) && <option value={value}>Current {singular} — reload list</option>}
       {options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-      {!disabled && <option value="__add_new__">+ Add new {singular}...</option>}
+      {!disabled && onCreate && <option value="__add_new__">+ Add new {singular}...</option>}
     </select>
     {error && <span className="master-error" id={`${id}-error`} role="alert">{error}</span>}
     {adding && <div className="master-create" role="group" aria-label={`Add new ${singular}`}>

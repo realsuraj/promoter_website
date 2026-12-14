@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Plus, Search, Package } from 'lucide-react';
-import { formatPrice, parentIdsFor, productRole } from './productPricing.js';
+import { formatPrice, MAX_UNITS_PER_BOX, parentIdsFor, productRole } from './productPricing.js';
 
-export default function ProductPricingFields({ product, products, onChange, onCreateParent, readOnly, lockRole = false }) {
+export default function ProductPricingFields({ product, products, onChange, onCreateParent, readOnly, lockRole = false,
+  creating = false, locations = [], locationsLoading = false, locationError = '' }) {
   const role = productRole(product);
   const selected = parentIdsFor(product);
   const parents = products.filter(candidate => candidate.id !== product.id && productRole(candidate) === 'PARENT');
@@ -24,6 +25,44 @@ export default function ProductPricingFields({ product, products, onChange, onCr
         <label>Total quantity<input required type="number" min="1" max="1000000" step="1" value={product.totalQuantity ?? ''} readOnly={readOnly} onChange={event => change({ totalQuantity: event.target.value === '' ? '' : Number(event.target.value) })} /></label>
       </>}
     </div>
+    {creating ? <fieldset className="product-location-fields">
+      <legend>Inventory locations</legend>
+      <label>Availability
+        <select disabled={readOnly} value={product.locationIds == null ? 'all' : 'selected'}
+          onChange={event => change({ locationIds: event.target.value === 'all' ? null : [] })}>
+          <option value="all">All locations</option>
+          <option value="selected">Selected locations</option>
+        </select>
+      </label>
+      {product.locationIds != null && <div className="product-location-options">
+        {locationError ? <p className="pricing-help">Unable to load locations. {locationError}</p> :
+          locationsLoading ? <p className="pricing-help">Loading locations…</p> :
+          locations.length ? locations.map(location => <label key={location.id}>
+            <input type="checkbox" disabled={readOnly} checked={product.locationIds.includes(location.id)}
+              onChange={event => change({ locationIds: event.target.checked ? [...product.locationIds, location.id] :
+                product.locationIds.filter(id => id !== location.id) })} />
+            {location.name}
+          </label>) : <p className="pricing-help">Add a location in Locations first.</p>}
+      </div>}
+    </fieldset> : <p className="pricing-help"><strong>Inventory locations</strong> {product.locationIds == null ? 'All locations' :
+      (locations.filter(location => product.locationIds.includes(location.id)).map(location => location.name).join(', ') ||
+        (locationsLoading ? 'Loading…' : locationError ? 'Unavailable' : 'No assigned locations'))}</p>}
+    {creating ? <div className="product-box-fields">
+      <label className="product-box-toggle">
+        <input type="checkbox" checked={!!product.hasBox} disabled={readOnly}
+          onChange={event => change({ hasBox: event.target.checked })} />
+        Has a box
+      </label>
+      {product.hasBox && <>
+        <label>{role === 'CHILD' ? 'Minis per box' : 'Units per box'}
+          <input required type="number" min="1" max={MAX_UNITS_PER_BOX} step="1" value={product.unitsPerBox ?? ''}
+            readOnly={readOnly} onChange={event => change({ unitsPerBox: event.target.value })} />
+        </label>
+        <p className="pricing-help">This box size is fixed once the product is created.</p>
+      </>}
+    </div> : product.unitsPerBox > 0 && <p className="pricing-help">
+      <strong>{product.unitsPerBox}</strong> {role === 'CHILD' ? 'minis' : 'units'} per box
+    </p>}
     {role === 'PARENT' ? <p className="pricing-help">Total quantity is the number of child units in this parent. Kiosk inventory stock is managed separately.</p> : <>
       <div className="parent-picker-heading"><div><strong>Linked parent products</strong><p>Choose any parents for this child. Each parent keeps its own total price and total quantity.</p></div>
         {!readOnly && <button type="button" className="plain" onClick={onCreateParent}><Plus />Create parent</button>}

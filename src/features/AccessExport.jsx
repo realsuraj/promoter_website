@@ -1,15 +1,26 @@
 import React,{useEffect,useState} from 'react';
 import {Download,X} from 'lucide-react';
 import {repository,request} from '../core/api.js';
+import {isProductAvailableAt} from './productPricing.js';
 import './sql-import.css';
 
 const stockFor=(candidate,product)=>product.locationStocks?.find(item=>candidate.locationId?item.locationId===candidate.locationId:item.locationName===candidate.location)?.stock??0;
+
+function availableCatalog(products, candidate) {
+  const active = products.filter(product => product.status === 'Active' && product.productType === 'SALE');
+  const local = active.filter(product => isProductAvailableAt(product, candidate.locationId ??
+    product.locationStocks?.find(stock => stock.locationName === candidate.location)?.locationId));
+  const packsWithChildren = products => new Set(products.flatMap(product => product.parentIds ?? []));
+  const allPacks = packsWithChildren(active);
+  const localPacks = packsWithChildren(local);
+  return local.filter(product => !allPacks.has(product.id) || localPacks.has(product.id));
+}
 
 export default function AccessExport({candidate,revision,onClose}){
   const [sourceRevision,setSourceRevision]=useState(0);
   const [products,setProducts]=useState([]),[selected,setSelected]=useState([]),[password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState('');
   useEffect(()=>{const refresh=()=>setSourceRevision(value=>value+1);window.addEventListener('kiosk-records-changed',refresh);return()=>window.removeEventListener('kiosk-records-changed',refresh);},[]);
-  useEffect(()=>{let current=true;repository('products').list().then(catalog=>{if(!current)return;const active=catalog.filter(product=>product.status==='Active'&&product.productType==='SALE');setProducts(active);setSelected(values=>values.filter(productId=>active.some(product=>product.id===productId)));}).catch(failure=>current&&setError(failure.message));return()=>{current=false;};},[revision,sourceRevision]);
+  useEffect(()=>{let current=true;repository('products').list().then(catalog=>{if(!current)return;const available=availableCatalog(catalog,candidate);setProducts(available);setSelected(values=>values.filter(productId=>available.some(product=>product.id===productId)));}).catch(failure=>current&&setError(failure.message));return()=>{current=false;};},[revision,sourceRevision,candidate]);
   const parents=products.filter(product=>product.role!=='CHILD');
   const children=products.filter(product=>product.role==='CHILD');
   const includedIds=new Set(selected);
@@ -55,7 +66,7 @@ export default function AccessExport({candidate,revision,onClose}){
             <legend>Assigned products</legend>
             <button type="button" className="plain" onClick={()=>setSelected(products.map(product=>product.id))}>Select all</button>
             <button type="button" className="plain" onClick={()=>setSelected([])}>Clear selection</button>
-            {!products.length&&<p>Set a selling price and activate a sale product first.</p>}
+            {!products.length&&<p>No active sale products are available at this promoter’s location.</p>}
             {parents.length>0&&<><p className="access-child-note">Parent packs ({parents.length})</p>{productChoices(parents)}</>}
             {children.length>0&&<><p className="access-child-note">Child products ({children.length})</p>{productChoices(children)}</>}
             {includedProducts.length>selected.length&&<p className="access-child-note">{includedProducts.length} products will be included, including linked parent packs or children needed for the selected products.</p>}
