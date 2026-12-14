@@ -98,6 +98,15 @@ export function updateProductMinimumStock(product, minimumStock) {
   return request('/admin/products/' + encodeURIComponent(product.id) + '/minimum-stock', 'PATCH', { minimumStock });
 }
 
+const backOfficePath = '/admin/back-office-inventory';
+export const backOfficeInventory = {
+  list: () => request(backOfficePath),
+  setSize: (productId, unitsPerBox) => request(`${backOfficePath}/products/${encodeURIComponent(productId)}/box-size`, 'PUT', { unitsPerBox }),
+  setStock: (locationId, productId, boxes, expectedBoxes) => request(
+    `${backOfficePath}/locations/${encodeURIComponent(locationId)}/products/${encodeURIComponent(productId)}/stock`, 'PUT', { boxes, expectedBoxes }),
+  send: body => request(backOfficePath + '/transfers', 'POST', body),
+};
+
 export async function login(username, password) {
   return sessionLock(async () => {
     const data = await request('/auth/admin/login', 'POST', { username, password }, false);
