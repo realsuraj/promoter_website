@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine } from 'lucide-react';
+import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine, Moon, Sun } from 'lucide-react';
 import { login, logout, restoreSession } from '../core/api.js';
 import { modules } from '../features/modules.js';
 import CrudPage from '../shared/CrudPage.jsx';
@@ -10,6 +10,7 @@ import InventoryPage from '../features/InventoryPage.jsx';
 import AdminsPage from '../features/AdminsPage.jsx';
 import PresencePage from '../features/PresencePage.jsx';
 import EventManagementPage from '../features/EventManagementPage.jsx';
+import useTheme from './useTheme.js';
 
 const icons = { locations: MapPin, sales: ShoppingCart, products: Package, promoters: Users, presence: ScanLine };
 const inventoryViews = { inventory: 'back-office', 'inventory-back-office': 'back-office', 'inventory-kiosk': 'kiosk' };
@@ -54,7 +55,17 @@ function InventoryMenu({ view, collapsed }) {
   </div>;
 }
 
-function Login({ onLogin }) {
+function ThemeSwitch({ theme, toggleTheme }) {
+  const dark = theme === 'dark';
+  return <button type="button" className="theme-switch" role="switch" aria-label="Dark mode"
+    aria-checked={dark} title={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
+    {dark ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+    <span className="theme-label">Dark mode</span>
+    <span className="theme-track" aria-hidden="true" />
+  </button>;
+}
+
+function Login({ onLogin, themeSwitch }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -69,6 +80,7 @@ function Login({ onLogin }) {
       <div className="loginbrand">
         <span className="brand-mark"><Store aria-hidden="true" /></span>
         <span className="brand-name">Kiosk Admin</span>
+        {themeSwitch}
       </div>
       <div className="loginbody">
         <h1>Administrator sign in</h1>
@@ -90,6 +102,7 @@ function Login({ onLogin }) {
 }
 
 export default function App() {
+  const { theme, toggleTheme } = useTheme();
   const [user, setUser] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState('');
@@ -130,7 +143,8 @@ export default function App() {
     <h1>{sessionLoading ? 'Restoring your session…' : 'Connection unavailable'}</h1>
     {sessionError && <><p role="alert">{sessionError}</p><button className="blue" onClick={() => setSessionAttempt(value => value + 1)}>Retry connection</button></>}
   </div></section></main>;
-  if (!user) return <Login onLogin={setUser} />;
+  const themeSwitch = <ThemeSwitch theme={theme} toggleTheme={toggleTheme} />;
+  if (!user) return <Login onLogin={setUser} themeSwitch={themeSwitch} />;
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
   const page = ['admins', 'events'].includes(active) && !isSuperAdmin ? 'dashboard' : active;
   const inventoryView = inventoryViews[page];
@@ -164,6 +178,7 @@ export default function App() {
         </>}
       </nav>
       <footer className="sidebar-footer">
+        {themeSwitch}
         <button type="button" className="sidebar-signout" title="Sign out" aria-label="Sign out" onClick={async () => {
           try { await logout(); setSessionError(''); } catch { setSessionError('Unable to sign out. Reconnect and try again.'); }
         }}><LogOut aria-hidden="true" /><span>Sign out</span></button>

@@ -42,7 +42,7 @@
 .audit-changes th:first-child { width: 24%; }
 .audit-changes td, .audit-changes th { overflow-wrap: anywhere; white-space: normal; }
 .audit-changes ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; }
-.audit-changes li { padding: 8px 10px; background: #fff; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.audit-changes li { padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; }
 .audit-changes li span { display: block; margin-top: 4px; }
 
 @media (min-width: 361px) and (max-width: 760px) {
