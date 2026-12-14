@@ -35,8 +35,8 @@ export function prepareProductPricing(product, products) {
     if (!product.locationIds.length) throw new Error('Choose at least one location for this product.');
     common.locationIds = product.locationIds;
   }
-  if (!product.id && product.hasBox) {
-    const unitsPerBox = Number(product.unitsPerBox);
+  if (product.hasBox) {
+    const unitsPerBox = Number(product.boxSizeDraft);
     if (!Number.isInteger(unitsPerBox) || unitsPerBox < 1 || unitsPerBox > MAX_UNITS_PER_BOX)
       throw new Error('Units per box must be a whole number from 1 to 2,147,483,647.');
     common.unitsPerBox = unitsPerBox;

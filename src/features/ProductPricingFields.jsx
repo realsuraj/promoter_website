@@ -5,6 +5,8 @@ import { formatPrice, MAX_UNITS_PER_BOX, parentIdsFor, productRole } from './pro
 export default function ProductPricingFields({ product, products, onChange, onCreateParent, readOnly, lockRole = false,
   creating = false, locations = [], locationsLoading = false, locationError = '' }) {
   const role = productRole(product);
+  const fixedBoxSize = product.unitsPerBox > 0;
+  const hasBox = fixedBoxSize || !!product.hasBox;
   const selected = parentIdsFor(product);
   const parents = products.filter(candidate => candidate.id !== product.id && productRole(candidate) === 'PARENT');
   const [search, setSearch] = useState('');
@@ -47,22 +49,22 @@ export default function ProductPricingFields({ product, products, onChange, onCr
     </fieldset> : <p className="pricing-help"><strong>Inventory locations</strong> {product.locationIds == null ? 'All locations' :
       (locations.filter(location => product.locationIds.includes(location.id)).map(location => location.name).join(', ') ||
         (locationsLoading ? 'Loading…' : locationError ? 'Unavailable' : 'No assigned locations'))}</p>}
-    {creating ? <div className="product-box-fields">
+    <div className="product-box-fields">
       <label className="product-box-toggle">
-        <input type="checkbox" checked={!!product.hasBox} disabled={readOnly}
+        <input type="checkbox" checked={hasBox} disabled={readOnly || fixedBoxSize}
           onChange={event => change({ hasBox: event.target.checked })} />
         Has a box
       </label>
-      {product.hasBox && <>
+      {hasBox && <>
         <label>{role === 'CHILD' ? 'Minis per box' : 'Units per box'}
-          <input required type="number" min="1" max={MAX_UNITS_PER_BOX} step="1" value={product.unitsPerBox ?? ''}
-            readOnly={readOnly} onChange={event => change({ unitsPerBox: event.target.value })} />
+          <input required type="number" min="1" max={MAX_UNITS_PER_BOX} step="1"
+            value={fixedBoxSize ? product.unitsPerBox : (product.boxSizeDraft ?? '')}
+            readOnly={readOnly || fixedBoxSize} onChange={event => change({ boxSizeDraft: event.target.value })} />
         </label>
-        <p className="pricing-help">This box size is fixed once the product is created.</p>
+        <p className="pricing-help">{fixedBoxSize ? 'Edit the box size in Back-office inventory.' :
+          'After saving, this product appears in Back-office inventory with zero boxes in stock.'}</p>
       </>}
-    </div> : product.unitsPerBox > 0 && <p className="pricing-help">
-      <strong>{product.unitsPerBox}</strong> {role === 'CHILD' ? 'minis' : 'units'} per box
-    </p>}
+    </div>
     {role === 'PARENT' ? <p className="pricing-help">Total quantity is the number of child units in this parent. Kiosk inventory stock is managed separately.</p> : <>
       <div className="parent-picker-heading"><div><strong>Linked parent products</strong><p>Choose any parents for this child. Each parent keeps its own total price and total quantity.</p></div>
         {!readOnly && <button type="button" className="plain" onClick={onCreateParent}><Plus />Create parent</button>}

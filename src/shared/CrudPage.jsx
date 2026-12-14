@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus, Filter, Download, Eye, Pencil, Trash2, X, ChevronLeft, Warehouse, Package,
-  ChevronRight, RefreshCw, KeyRound, LockKeyhole,
+  ChevronRight, RefreshCw, KeyRound, LockKeyhole, MapPin,
 } from 'lucide-react';
 import { recordReportExport, repository, updateProductLocationStocks } from '../core/api.js';
 import MasterSelect from './MasterSelect.jsx';
@@ -9,6 +9,7 @@ import useMasterList from './useMasterList.js';
 import ProductPricingFields from '../features/ProductPricingFields.jsx';
 import PriceSourceDialog from '../features/PriceSourceDialog.jsx';
 import PromoterPasswordDialog from '../features/PromoterPasswordDialog.jsx';
+import PromoterCoordinateDialog from '../features/PromoterCoordinateDialog.jsx';
 import { ProductTableCell, LinkedParentsDialog } from '../features/ProductTableCells.jsx';
 import { isProductAvailableAt, parentIdsFor, productRole, prepareProductPricing, productPricingValue } from '../features/productPricing.js';
 
@@ -124,6 +125,8 @@ export default function CrudPage({ config, onExportAccess }) {
   const [sort, setSort] = useState(null);
   const [modal, setModal] = useState(null);
   const [passwordPromoter, setPasswordPromoter] = useState(null);
+  const [coordinatePromoter, setCoordinatePromoter] = useState(null);
+  const listRevision = useRef(0);
   const [exportOptions, setExportOptions] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
@@ -157,6 +160,7 @@ export default function CrudPage({ config, onExportAccess }) {
 
 
   async function load() {
+    listRevision.current++;
     setLoading(true);
     setError('');
     setDeleteResult(null);
@@ -184,6 +188,33 @@ export default function CrudPage({ config, onExportAccess }) {
   }
 
   useEffect(() => { load(); }, [repo]);
+
+  useEffect(() => {
+    if (config.resource !== 'promoters') return undefined;
+    let active = true;
+    let fetching = false;
+    async function refreshCoordinateRequests() {
+      if (fetching || document.hidden) return;
+      const revision = listRevision.current;
+      fetching = true;
+      try {
+        const updated = await repo.list();
+        if (!active || revision !== listRevision.current) return;
+        setRows(updated);
+      } catch {
+        // Preserve the displayed requests if the connection is briefly unavailable.
+      } finally {
+        fetching = false;
+      }
+    }
+    const timer = window.setInterval(refreshCoordinateRequests, 20000);
+    window.addEventListener('focus', refreshCoordinateRequests);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshCoordinateRequests);
+    };
+  }, [config.resource, repo]);
 
   useEffect(() => {
     if (config.resource !== 'sales') return undefined;
@@ -591,6 +622,8 @@ export default function CrudPage({ config, onExportAccess }) {
               {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => openLocationStock(row)}><Warehouse /></button>}
               {onExportAccess && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}
               {config.resource === 'promoters' && <button title="Set online password" aria-label={`Set online password for ${row.name}`} disabled={busy} onClick={() => setPasswordPromoter(row)}><LockKeyhole /></button>}
+              {config.resource === 'promoters' && row.coordinateRequest && <button type="button" className="coordinate-review-button"
+                aria-label={`Review location request for ${row.name}`} disabled={busy} onClick={() => setCoordinatePromoter(row)}><MapPin />Review location</button>}
               {!protectedRecord && <><button title="Edit" aria-label="Edit" onClick={() => open('edit', row)}><Pencil /></button><button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button></>}
               {config.resource === 'sales' && protectedRecord && <button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button>}
             </div></td>
@@ -607,6 +640,7 @@ export default function CrudPage({ config, onExportAccess }) {
     </section>
     {parentDetails && <LinkedParentsDialog product={parentDetails} onClose={() => setParentDetails(null)} />}
     {passwordPromoter && <PromoterPasswordDialog promoter={passwordPromoter} onClose={() => setPasswordPromoter(null)} />}
+    {coordinatePromoter && <PromoterCoordinateDialog promoter={coordinatePromoter} onClose={() => setCoordinatePromoter(null)} onReviewed={() => void load()} />}
     {modal && <div className="overlay" onClick={() => !busy && setModal(null)}>
       <section className="dialog" role="dialog" aria-modal="true" aria-label={config.singular} onClick={(event) => event.stopPropagation()}>
         <header><h2>{modal.mode === 'new' ? 'New' : modal.mode === 'edit' ? 'Edit' : 'View'} {config.singular}</h2><button aria-label="Close" onClick={() => setModal(null)} disabled={busy}><X /></button></header>
