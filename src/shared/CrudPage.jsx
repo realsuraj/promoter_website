@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Plus, Filter, Download, Eye, Pencil, Trash2, X, ChevronLeft, Warehouse, Package,
-  ChevronRight, RefreshCw, KeyRound,
+  ChevronRight, RefreshCw, KeyRound, LockKeyhole,
 } from 'lucide-react';
 import { recordReportExport, repository, updateProductLocationStocks } from '../core/api.js';
 import MasterSelect from './MasterSelect.jsx';
 import useMasterList from './useMasterList.js';
 import ProductPricingFields from '../features/ProductPricingFields.jsx';
 import PriceSourceDialog from '../features/PriceSourceDialog.jsx';
+import PromoterPasswordDialog from '../features/PromoterPasswordDialog.jsx';
 import { ProductTableCell, LinkedParentsDialog } from '../features/ProductTableCells.jsx';
 import { parentIdsFor, productRole, prepareProductPricing, productPricingValue } from '../features/productPricing.js';
 
@@ -122,6 +123,7 @@ export default function CrudPage({ config, onExportAccess }) {
   const [size, setSize] = useState(20);
   const [sort, setSort] = useState(null);
   const [modal, setModal] = useState(null);
+  const [passwordPromoter, setPasswordPromoter] = useState(null);
   const [exportOptions, setExportOptions] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
@@ -578,6 +580,7 @@ export default function CrudPage({ config, onExportAccess }) {
               <button title="View" aria-label="View" onClick={() => open('view', row)}><Eye /></button>
               {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => { setStockProduct(row); setStockLocationId(locationOptions[0]?.id || ''); setStockValues(locationOptions.map(location => ({ locationId: location.id, stock: row.locationStocks?.find(stock => stock.locationId === location.id)?.stock ?? 0 }))); setError(''); }}><Warehouse /></button>}
               {onExportAccess && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}
+              {config.resource === 'promoters' && <button title="Set online password" aria-label={`Set online password for ${row.name}`} disabled={busy} onClick={() => setPasswordPromoter(row)}><LockKeyhole /></button>}
               {!protectedRecord && <><button title="Edit" aria-label="Edit" onClick={() => open('edit', row)}><Pencil /></button><button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button></>}
               {config.resource === 'sales' && protectedRecord && <button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button>}
             </div></td>
@@ -593,6 +596,7 @@ export default function CrudPage({ config, onExportAccess }) {
       </footer>
     </section>
     {parentDetails && <LinkedParentsDialog product={parentDetails} onClose={() => setParentDetails(null)} />}
+    {passwordPromoter && <PromoterPasswordDialog promoter={passwordPromoter} onClose={() => setPasswordPromoter(null)} />}
     {modal && <div className="overlay" onClick={() => !busy && setModal(null)}>
       <section className="dialog" role="dialog" aria-modal="true" aria-label={config.singular} onClick={(event) => event.stopPropagation()}>
         <header><h2>{modal.mode === 'new' ? 'New' : modal.mode === 'edit' ? 'Edit' : 'View'} {config.singular}</h2><button aria-label="Close" onClick={() => setModal(null)} disabled={busy}><X /></button></header>
@@ -608,8 +612,8 @@ export default function CrudPage({ config, onExportAccess }) {
             </details>
           </> : <div className="formgrid">{config.fields.map(renderRecordField)}
             {config.resource === 'promoters' && modal.mode === 'new' &&
-              <label>Initial password<input type="password" autoComplete="new-password" required minLength={12} maxLength={72}
-                placeholder="At least 12 characters" value={modal.row.initialPassword || ''}
+              <label>Online password<input type="password" autoComplete="new-password" required minLength={8} maxLength={72}
+                placeholder="At least 8 characters" value={modal.row.initialPassword || ''}
                 onChange={event => setModal({ ...modal, row: { ...modal.row, initialPassword: event.target.value } })} /></label>}
           </div>}
 
