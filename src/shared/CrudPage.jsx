@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus, Filter, Download, Eye, Pencil, Trash2, X, ChevronLeft, Warehouse, Package,
-  ChevronRight, RefreshCw, KeyRound, LockKeyhole, MapPin,
+  ChevronDown, ChevronRight, RefreshCw, KeyRound, LockKeyhole, MapPin, Search,
 } from 'lucide-react';
 import { recordReportExport, repository, updateProductLocationStocks } from '../core/api.js';
 import MasterSelect from './MasterSelect.jsx';
@@ -79,30 +79,33 @@ function saleProductSummary(sale) {
   }).join('; ');
 }
 
-function SalesProductThumb({ product, name, child = false }) {
+function SalesProductThumb({ product, child = false }) {
   const imageUrl = product?.imageUrl || '';
   const [failedUrl, setFailedUrl] = useState('');
   return imageUrl && failedUrl !== imageUrl
-    ? <img className={`sales-product-thumb ${child ? 'sales-child-thumb' : ''}`} src={imageUrl} alt={`${name} product`} loading="lazy" onError={() => setFailedUrl(imageUrl)} />
-    : <span className={`sales-product-thumb sales-product-placeholder ${child ? 'sales-child-thumb' : ''}`} aria-label={`No image for ${name}`}><Package /></span>;
+    ? <img className={`sales-product-thumb ${child ? 'sales-child-thumb' : ''}`} src={imageUrl} alt="" loading="lazy" onError={() => setFailedUrl(imageUrl)} />
+    : <span className={`sales-product-thumb sales-product-placeholder ${child ? 'sales-child-thumb' : ''}`} aria-hidden="true"><Package /></span>;
 }
 
 function SalesProductsCell({ sale, productsById }) {
   return <div className="sales-products">{sale.items.map((item, itemIndex) => {
     const parentName = item.productName || item.name || 'Product';
-    return <div className="sales-pack" key={item.productId || itemIndex}>
-      <div className="sales-pack-main">
-        <SalesProductThumb product={productsById[item.productId]} name={parentName} />
-        <strong>{parentName} × {item.quantity ?? 0}</strong>
-      </div>
-      {Array.isArray(item.children) && item.children.length > 0 && <ul className="sales-child-list">{item.children.map((child, childIndex) => {
-        const childName = child.productName || child.name || 'Child';
-        return <li key={child.productId || childIndex}>
-          <SalesProductThumb product={productsById[child.productId]} name={childName} child />
-          <span>{childName} × {child.quantity ?? 0}</span>
-        </li>;
-      })}</ul>}
-    </div>;
+    const key = `${item.productId ?? 'item'}-${itemIndex}`;
+    const parent = <>
+      <SalesProductThumb product={productsById[item.productId]} />
+      <strong>{parentName} × {item.quantity ?? 0}</strong>
+    </>;
+    if (!Array.isArray(item.children) || !item.children.length) {
+      return <div className="sales-pack-main" key={key}>{parent}</div>;
+    }
+    return <details className="sales-pack" key={key}>
+      <summary className="sales-pack-main">{parent}<ChevronDown className="sales-pack-chevron" aria-hidden="true" /></summary>
+      <ul className="sales-child-list">{item.children.map((child, childIndex) =>
+        <li key={`${child.productId ?? 'child'}-${childIndex}`}>
+          <SalesProductThumb product={productsById[child.productId]} child />
+          <span>{child.productName || child.name || 'Child'} × {child.quantity ?? 0}</span>
+        </li>)}</ul>
+    </details>;
   })}</div>;
 }
 
@@ -127,6 +130,7 @@ export default function CrudPage({ config, onExportAccess }) {
   const [passwordPromoter, setPasswordPromoter] = useState(null);
   const [coordinatePromoter, setCoordinatePromoter] = useState(null);
   const listRevision = useRef(0);
+  const tableViewport = useRef(null);
   const [exportOptions, setExportOptions] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
@@ -272,6 +276,9 @@ export default function CrudPage({ config, onExportAccess }) {
 
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(page, pages);
+  useLayoutEffect(() => {
+    tableViewport.current.scrollTop = 0;
+  }, [current, size, sort, query, status, salesFilters, locationFilterId]);
   const visible = filtered.slice((current - 1) * size, current * size);
   const protectedRecord = ['sales', 'attendance'].includes(config.resource);
 
@@ -547,77 +554,75 @@ export default function CrudPage({ config, onExportAccess }) {
   }
 
   return <>
-    <div className="pagehead">
-      <h1>{config.title} <small>List</small></h1>
-      <span>Home / {config.title}</span>
-    </div>
-    <section className="panel">
-      <div className="toolbar">
-        {!protectedRecord && <button className="green" onClick={() => open('new')}><Plus />New</button>}
-        {config.resource === 'locations' && <label className="location-picker">Location
-          <select aria-label="Select location" value={locationFilterId} disabled={busy || loading}
-            onChange={event => {
-              if (event.target.value === '__add_new__') { setLocationFilterId(''); open('new'); }
-              else { setLocationFilterId(event.target.value); setPage(1); }
-            }}>
-            <option value="">All locations</option>
-            {rows.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}
-            <option value="__add_new__">+ Add new location...</option>
-          </select>
-        </label>}
-        {selected.length > 0 && config.resource !== 'attendance' && <button className="red" disabled={busy} onClick={() => remove(selected)}><Trash2 />{selected.length} selected · Delete</button>}
-        {config.resource !== 'locations' && <button className="blue" onClick={() => setFilter(!filter)}><Filter />Filter</button>}
-        <button className="plain" onClick={load}><RefreshCw />Refresh</button>
-        <div className="spacer" />
-        <input aria-label="Search records" placeholder="Search records…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
-        <button className="blue" disabled={exporting || loading} onClick={beginExport}><Download />{exporting ? 'Exporting…' : 'Export'}</button>
+    <section className="panel table-panel">
+      <div className="table-controls">
+        <div className="toolbar">
+          {!protectedRecord && <button className="green" onClick={() => open('new')}><Plus />New</button>}
+          {config.resource === 'locations' && <label className="location-picker">Location
+            <select aria-label="Select location" value={locationFilterId} disabled={busy || loading}
+              onChange={event => {
+                if (event.target.value === '__add_new__') { setLocationFilterId(''); open('new'); }
+                else { setLocationFilterId(event.target.value); setPage(1); }
+              }}>
+              <option value="">All locations</option>
+              {rows.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}
+              <option value="__add_new__">+ Add new location...</option>
+            </select>
+          </label>}
+          {selected.length > 0 && config.resource !== 'attendance' && <button className="red" disabled={busy} onClick={() => remove(selected)}><Trash2 />{selected.length} selected · Delete</button>}
+          {config.resource !== 'locations' && <button className="plain" aria-expanded={!!filter} onClick={() => setFilter(!filter)}><Filter />Filter</button>}
+          <button className="plain" onClick={load}><RefreshCw />Refresh</button>
+          <div className="spacer" />
+          <div className="search-field"><Search aria-hidden="true" /><input aria-label="Search records" placeholder="Search records…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} /></div>
+          <button className={protectedRecord ? 'blue' : 'plain'} disabled={exporting || loading} onClick={beginExport}><Download />{exporting ? 'Exporting…' : 'Export'}</button>
+        </div>
+        {filter && <div className="filters">
+          <label>Status <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
+            <option value="">All statuses</option>
+            {[...new Set(rows.map((row) => row.status))].filter(Boolean).map((item) => <option key={item}>{item}</option>)}
+          </select></label>
+          {config.resource === 'sales' && <>
+            <label>Promoter <select value={salesFilters.promoter} onChange={(event) => updateSalesFilter('promoter', event.target.value)}>
+              <option value="">All promoters</option>
+              {[...new Set(rows.map((row) => row.promoter).filter(Boolean))].sort().map((item) => <option key={item}>{item}</option>)}
+            </select></label>
+            <label>Product <select value={salesFilters.product} onChange={(event) => updateSalesFilter('product', event.target.value)}>
+              <option value="">All products</option>
+              {[...new Set(rows.flatMap((row) => String(row.product || '').split(',').map((product) => product.trim())).filter(Boolean))].sort().map((item) => <option key={item}>{item}</option>)}
+            </select></label>
+            <label>From date <input type="date" value={salesFilters.fromDate} onChange={(event) => updateSalesFilter('fromDate', event.target.value)} /></label>
+            <label>To date <input type="date" value={salesFilters.toDate} onChange={(event) => updateSalesFilter('toDate', event.target.value)} /></label>
+            <label>Min amount <input type="number" min="0" placeholder="Any" value={salesFilters.minAmount} onChange={(event) => updateSalesFilter('minAmount', event.target.value)} /></label>
+            <label>Max amount <input type="number" min="0" placeholder="Any" value={salesFilters.maxAmount} onChange={(event) => updateSalesFilter('maxAmount', event.target.value)} /></label>
+            <label>Sales amount <select value={salesFilters.amountOrder} onChange={(event) => updateSalesFilter('amountOrder', event.target.value)}>
+              <option value="">Default order</option><option value="highest">Highest sales</option><option value="lowest">Lowest sales</option>
+            </select></label>
+          </>}
+          <button className="plain" onClick={resetFilters}>Reset</button>
+        </div>}
+        {error && <div role="alert" className="error">{error}</div>}
+        {deleteResult && <div className={`delete-result ${deleteResult.failures.length ? 'delete-partial' : 'delete-success'}`}
+          role={deleteResult.failures.length ? 'alert' : 'status'}>
+          <strong>Deleted {deleteResult.deleted} of {deleteResult.total} selected records.</strong>
+          {deleteResult.failures.length > 0 && <>
+            <p>{deleteResult.failures.length} could not be deleted and remain selected:</p>
+            <ul>{deleteResult.failures.map(failure => <li key={failure.id}><strong>{failure.name}:</strong> {failure.reason}</li>)}</ul>
+          </>}
+        </div>}
       </div>
-      {filter && <div className="filters">
-        <label>Status <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
-          <option value="">All statuses</option>
-          {[...new Set(rows.map((row) => row.status))].filter(Boolean).map((item) => <option key={item}>{item}</option>)}
-        </select></label>
-        {config.resource === 'sales' && <>
-          <label>Promoter <select value={salesFilters.promoter} onChange={(event) => updateSalesFilter('promoter', event.target.value)}>
-            <option value="">All promoters</option>
-            {[...new Set(rows.map((row) => row.promoter).filter(Boolean))].sort().map((item) => <option key={item}>{item}</option>)}
-          </select></label>
-          <label>Product <select value={salesFilters.product} onChange={(event) => updateSalesFilter('product', event.target.value)}>
-            <option value="">All products</option>
-            {[...new Set(rows.flatMap((row) => String(row.product || '').split(',').map((product) => product.trim())).filter(Boolean))].sort().map((item) => <option key={item}>{item}</option>)}
-          </select></label>
-          <label>From date <input type="date" value={salesFilters.fromDate} onChange={(event) => updateSalesFilter('fromDate', event.target.value)} /></label>
-          <label>To date <input type="date" value={salesFilters.toDate} onChange={(event) => updateSalesFilter('toDate', event.target.value)} /></label>
-          <label>Min amount <input type="number" min="0" placeholder="Any" value={salesFilters.minAmount} onChange={(event) => updateSalesFilter('minAmount', event.target.value)} /></label>
-          <label>Max amount <input type="number" min="0" placeholder="Any" value={salesFilters.maxAmount} onChange={(event) => updateSalesFilter('maxAmount', event.target.value)} /></label>
-          <label>Sales amount <select value={salesFilters.amountOrder} onChange={(event) => updateSalesFilter('amountOrder', event.target.value)}>
-            <option value="">Default order</option><option value="highest">Highest sales</option><option value="lowest">Lowest sales</option>
-          </select></label>
-        </>}
-        <button className="plain" onClick={resetFilters}>Reset</button>
-      </div>}
-      {error && <div role="alert" className="error">{error}</div>}
-      {deleteResult && <div className={`delete-result ${deleteResult.failures.length ? 'delete-partial' : 'delete-success'}`}
-        role={deleteResult.failures.length ? 'alert' : 'status'}>
-        <strong>Deleted {deleteResult.deleted} of {deleteResult.total} selected records.</strong>
-        {deleteResult.failures.length > 0 && <>
-          <p>{deleteResult.failures.length} could not be deleted and remain selected:</p>
-          <ul>{deleteResult.failures.map(failure => <li key={failure.id}><strong>{failure.name}:</strong> {failure.reason}</li>)}</ul>
-        </>}
-      </div>}
-      <div className="tablewrap"><table className={config.resource === 'products' ? 'catalog-table' : undefined}>
+      <div ref={tableViewport} className="tablewrap" role="region" aria-label={config.title + ' table'} tabIndex={0}><table className={config.resource === 'products' ? 'catalog-table' : undefined}>
         <thead><tr>
-          <th><input aria-label="Select all visible" type="checkbox" checked={visible.length > 0 && visible.every((row) => selected.includes(row.id))} onChange={(event) => setSelected(event.target.checked ? [...new Set([...selected, ...visible.map((row) => row.id)])] : selected.filter((id) => !visible.some((row) => row.id === id)))} /></th>
-          <th>#</th>
+          <th className="selection-column"><input aria-label="Select all visible" type="checkbox" checked={visible.length > 0 && visible.every((row) => selected.includes(row.id))} onChange={(event) => setSelected(event.target.checked ? [...new Set([...selected, ...visible.map((row) => row.id)])] : selected.filter((id) => !visible.some((row) => row.id === id)))} /></th>
+          <th className="row-number-column">#</th>
           {tableFields.map((field) => <th key={field.key}><button className="sort" onClick={() => { setSalesFilters((currentFilters) => ({ ...currentFilters, amountOrder: '' })); setSort({ key: field.key, dir: sort?.key === field.key ? -sort.dir : 1 }); }}>{field.label} <span>↕</span></button></th>)}
-          <th>Action</th>
+          <th className="actions-column">Actions</th>
         </tr></thead>
         <tbody>
           {visible.map((row, index) => <tr key={row.id} className={selected.includes(row.id) ? 'selected' : ''}>
-            <td><input aria-label={`Select row ${index + 1}`} type="checkbox" checked={selected.includes(row.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} /></td>
-            <td>{(current - 1) * size + index + 1}</td>
+            <td className="selection-column"><input aria-label={`Select row ${index + 1}`} type="checkbox" checked={selected.includes(row.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} /></td>
+            <td className="row-number-column">{(current - 1) * size + index + 1}</td>
             {tableFields.map((field) => <td key={field.key} className={config.resource === 'products' ? `catalog-col-${field.key}` : config.resource === 'sales' && field.key === 'product' ? 'sales-products-cell' : undefined}>{config.resource === 'products' ? <ProductTableCell product={row} field={field.key} onShowParents={setParentDetails} /> : config.resource === 'sales' && field.key === 'product' && Array.isArray(row.items) && row.items.length ? <SalesProductsCell sale={row} productsById={productsById} /> : config.resource === 'promoters' && field.key === 'status' ? <button type="button" className={`promoter-status-toggle ${row.status === 'Active' ? 'is-active' : 'is-inactive'}`} aria-pressed={row.status === 'Active'} aria-label={`Set ${row.name} ${row.status === 'Active' ? 'inactive' : 'active'}`} title="Click to change status" disabled={busy} onClick={() => togglePromoterStatus(row)}><span className="promoter-status-knob" aria-hidden="true" />{row.status}</button> : field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 5 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 5)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
-            <td><div className="actions">
+            <td className="actions-column"><div className="actions">
               <button title="View" aria-label="View" onClick={() => open('view', row)}><Eye /></button>
               {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => openLocationStock(row)}><Warehouse /></button>}
               {onExportAccess && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}

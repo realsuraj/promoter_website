@@ -217,7 +217,7 @@ export default function PresencePage() {
     finally { setExporting(false); }
   }
   return <>
-    <div className="pagehead"><h1>Promoter Presence <small>Daily attendance</small></h1><span>Home / Promoter Presence</span></div>
+    <div className="pagehead"><div><h1>Promoter Presence</h1><p>Daily attendance and GPS verification</p></div></div>
     <SqlImport onImported={result => {
       const latest = result.workDates?.at(-1);
       if (!latest || (latest >= from && latest <= to)) {
@@ -227,22 +227,24 @@ export default function PresencePage() {
         setTo(latest);
       }
     }} />
-    <section className="panel presence-panel">
-      <div className="toolbar presence-toolbar">
-        <label>From<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
-        <label>To<input type="date" value={to} onChange={event => setTo(event.target.value)} /></label>
-        <label>Promoter<select value={promoterId} onChange={event => setPromoterId(event.target.value)}>
-          <option value="">All promoters</option>{promoters.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <button className="plain" onClick={() => void load()} disabled={loading}><RefreshCw />Refresh</button>
-        <div className="spacer" />
-        <input aria-label="Search attendance" placeholder="Search attendance…" value={query} onChange={event => setQuery(event.target.value)} />
-        <button className="blue" onClick={exportCsv} disabled={loading || exporting || !!deleting || !visible.length}><Download />{exporting ? 'Exporting…' : 'Export with intervals'}</button>
+    <section className="panel table-panel presence-panel">
+      <div className="table-controls">
+        <div className="toolbar presence-toolbar">
+          <label>From<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
+          <label>To<input type="date" value={to} onChange={event => setTo(event.target.value)} /></label>
+          <label>Promoter<select value={promoterId} onChange={event => setPromoterId(event.target.value)}>
+            <option value="">All promoters</option>{promoters.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <button className="plain" onClick={() => void load()} disabled={loading}><RefreshCw />Refresh</button>
+          <div className="spacer" />
+          <input aria-label="Search attendance" placeholder="Search attendance…" value={query} onChange={event => setQuery(event.target.value)} />
+          <button className="blue" onClick={exportCsv} disabled={loading || exporting || !!deleting || !visible.length}><Download />{exporting ? 'Exporting…' : 'Export with intervals'}</button>
+        </div>
+        <p className="presence-caption">A work date appears after a GPS fix or punch is recorded. Full day uses the assigned target hours and half day starts at half the target.
+          {updated && <span> Updated {updated.toLocaleTimeString()} · refreshes every 30 seconds</span>}</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        {deleteMessage && <p className="delete-result delete-success" role="status">{deleteMessage}</p>}
       </div>
-      <p className="presence-caption">A work date appears after a GPS fix or punch is recorded. Full day uses the assigned target hours and half day starts at half the target.
-        {updated && <span> Updated {updated.toLocaleTimeString()} · refreshes every 30 seconds</span>}</p>
-      {error && <p className="error" role="alert">{error}</p>}
-      {deleteMessage && <p className="delete-result delete-success" role="status">{deleteMessage}</p>}
-      <div className="tablewrap"><table>
+      <div className="tablewrap" role="region" aria-label="Attendance table" tabIndex={0}><table>
         <thead><tr><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Attendance</th><th>Verified / target</th><th>OT hours</th><th>Last GPS</th><th>Tracking</th><th>Actions</th></tr></thead>
         <tbody>{visible.map(row => <Fragment key={row.id}>
           <tr><td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>

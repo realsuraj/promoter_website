@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw, Save, X } from 'lucide-react';
 import { backOfficeInventory, repository, updateProductLocationStocks, updateProductMinimumStock } from '../core/api.js';
 import { isProductAvailableAt, MAX_UNITS_PER_BOX } from './productPricing.js';
@@ -29,6 +29,7 @@ export default function InventoryPage({ view }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [action, setAction] = useState(null);
+  const tableViewport = useRef(null);
 
   const showBackOffice = view === 'back-office';
   const location = locations.find(row => row.id === locationPreference) ?? locations[0];
@@ -37,6 +38,10 @@ export default function InventoryPage({ view }) {
   const stockAtOffice = new Map(inventory.stocks.filter(row => row.locationId === location?.id).map(row => [row.productId, row.boxes]));
   const kioskDisabled = loading || !!busy || !!loadError;
   const officeDisabled = kioskDisabled || !!officeError;
+
+  useLayoutEffect(() => {
+    tableViewport.current.scrollTop = 0;
+  }, [view, location?.id]);
 
   async function load() {
     setLoading(true);
@@ -128,81 +133,83 @@ export default function InventoryPage({ view }) {
       <h1 id="inventory-heading">{showBackOffice ? 'Back-office inventory' : 'Kiosk inventory'}</h1>
       <button className="plain" disabled={loading || !!busy} onClick={refresh}><RefreshCw />Refresh</button>
     </div>
-    <div className="toolbar inventory-toolbar inventory-location-toolbar">
-      <label className="location-picker">Location
-        <select value={location?.id ?? ''} disabled={!location || kioskDisabled}
-          onChange={event => { selectLocation(event.target.value); setStockDrafts({}); setMessage(''); setError(''); }}>
-          {!location && <option value="">Select a location</option>}
-          {locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-        </select>
-      </label>
-    </div>
-    {loadError && <p className="error" role="alert">Unable to load inventory. {loadError}</p>}
-    {showBackOffice && officeError && <p className="error" role="alert">Unable to load back-office inventory. {officeError}</p>}
-    {showBackOffice && inventory.unassignedBoxes > 0 && <p className="error" role="status">{inventory.unassignedBoxes} boxes from the previous back-office setup still need a location.</p>}
-    {error && <p className="error" role="alert">{error}</p>}
-    {message && <p className="inventory-success" role="status">{message}</p>}
+    <section className="panel table-panel inventory-panel" aria-labelledby="inventory-heading">
+      <div className="table-controls">
+        <div className="toolbar inventory-toolbar">
+          <label className="location-picker">Location
+            <select value={location?.id ?? ''} disabled={!location || kioskDisabled}
+              onChange={event => { selectLocation(event.target.value); setStockDrafts({}); setMessage(''); setError(''); }}>
+              {!location && <option value="">Select a location</option>}
+              {locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </select>
+          </label>
+        </div>
+        {loadError && <p className="error" role="alert">Unable to load inventory. {loadError}</p>}
+        {showBackOffice && officeError && <p className="error" role="alert">Unable to load back-office inventory. {officeError}</p>}
+        {showBackOffice && inventory.unassignedBoxes > 0 && <p className="error" role="status">{inventory.unassignedBoxes} boxes from the previous back-office setup still need a location.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        {message && <p className="inventory-success" role="status">{message}</p>}
+      </div>
 
-    {showBackOffice ? <section className="panel inventory-panel" aria-labelledby="inventory-heading">
-      <div className="tablewrap"><table>
-        <thead><tr><th>Product</th><th>SKU</th><th>Units per box</th><th>Boxes in stock</th><th>Total units</th><th>Actions</th></tr></thead>
-        <tbody>
-          {location && boxedProducts.map(product => {
-            const boxes = stockAtOffice.get(product.id) ?? 0;
-            const size = product.unitsPerBox;
-            const unit = productUnit(product);
-            return <tr key={product.id}>
-              <td>{product.name}{product.status === 'Inactive' && <small className="inventory-inactive">Inactive</small>}</td>
-              <td>{product.sku || '—'}</td>
-              <td><div className="inventory-box-size">
-                <span>{size} {unit}</span>
-                <button type="button" className="plain" aria-label={`Edit box size for ${product.name}`}
-                  disabled={officeDisabled} onClick={() => open('box-size', { product })}>Edit size</button>
-              </div></td>
-              <td><strong>{boxes}</strong></td>
-              <td>{(BigInt(size) * BigInt(boxes)).toLocaleString()} {unit}</td>
-              <td><div className="inventory-actions">
-                <button className="plain" disabled={officeDisabled} onClick={() => open('stock', { product, boxes })}>Edit boxes</button>
-                <button className="blue" disabled={officeDisabled || !boxes || product.status === 'Inactive'}
-                  onClick={() => open('send', { product, boxes })}>Send to kiosk <ArrowRight /></button>
-              </div></td>
-            </tr>;
-          })}
-          {!boxedProducts.length && <tr><td colSpan="6" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to start tracking boxes.' : 'No boxed products are available at this location.'}</td></tr>}
-        </tbody>
-      </table></div>
-    </section> : <section className="panel inventory-panel" aria-labelledby="inventory-heading">
-      <div className="tablewrap"><table>
-        <thead><tr><th>Product</th><th>SKU</th><th>Available at kiosk</th><th>Minimum quantity</th><th>Update stock</th><th>Action</th></tr></thead>
-        <tbody>
-          {location && locationProducts.map(product => {
-            const stock = kioskStock(product, location.id);
-            const minimum = product.minimumStock ?? 0;
-            const draft = stockDrafts[product.id]?.stock ?? stock;
-            const minimumDraft = minimumDrafts[product.id] ?? minimum;
-            return <tr key={product.id}>
-              <td>{product.name}{product.status === 'Inactive' && <small className="inventory-inactive">Inactive</small>}</td>
-              <td>{product.sku || '—'}</td>
-              <td><strong>{stock}</strong> {productUnit(product)}</td>
-              <td><div className="minimum-stock-edit"><input aria-label={`Minimum quantity for ${product.name}`}
-                type="number" min="0" max={MAX_STOCK} step="1" value={minimumDraft} disabled={kioskDisabled}
-                onChange={event => setMinimumDrafts(current => ({ ...current, [product.id]: event.target.value }))} />
-                <button className="plain" disabled={kioskDisabled || !validQuantity(minimumDraft) || Number(minimumDraft) === minimum}
-                  onClick={() => void saveKiosk(product, true)}>{busy === `minimum-${product.id}` ? 'Saving…' : 'Save minimum'}</button>
-              </div></td>
-              <td><input aria-label={`Stock for ${product.name}`} type="number" min="0" max={MAX_STOCK} step="1" value={draft} disabled={kioskDisabled}
-                onChange={event => {
-                  const value = event.target.value;
-                  setStockDrafts(current => ({ ...current, [product.id]: { stock: value, expectedStock: current[product.id]?.expectedStock ?? stock } }));
-                }} /></td>
-              <td><button className="blue" disabled={kioskDisabled || !validQuantity(draft) || Number(draft) === stock}
-                onClick={() => void saveKiosk(product)}><Save />{busy === `kiosk-${product.id}` ? 'Saving…' : 'Save stock'}</button></td>
-            </tr>;
-          })}
-          {!locationProducts.length && <tr><td colSpan="6" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage kiosk inventory.' : 'No products are available at this location.'}</td></tr>}
-        </tbody>
-      </table></div>
-    </section>}
+      <div ref={tableViewport} className="tablewrap" role="region" aria-label={showBackOffice ? 'Back-office stock table' : 'Kiosk stock table'} tabIndex={0}>
+        {showBackOffice ? <table>
+          <thead><tr><th>Product</th><th>SKU</th><th>Units per box</th><th>Boxes in stock</th><th>Total units</th><th>Actions</th></tr></thead>
+          <tbody>
+            {location && boxedProducts.map(product => {
+              const boxes = stockAtOffice.get(product.id) ?? 0;
+              const size = product.unitsPerBox;
+              const unit = productUnit(product);
+              return <tr key={product.id}>
+                <td>{product.name}{product.status === 'Inactive' && <small className="inventory-inactive">Inactive</small>}</td>
+                <td>{product.sku || '—'}</td>
+                <td><div className="inventory-box-size">
+                  <span>{size} {unit}</span>
+                  <button type="button" className="plain" aria-label={`Edit box size for ${product.name}`}
+                    disabled={officeDisabled} onClick={() => open('box-size', { product })}>Edit size</button>
+                </div></td>
+                <td><strong>{boxes}</strong></td>
+                <td>{(BigInt(size) * BigInt(boxes)).toLocaleString()} {unit}</td>
+                <td><div className="inventory-actions">
+                  <button className="plain" disabled={officeDisabled} onClick={() => open('stock', { product, boxes })}>Edit boxes</button>
+                  <button className="blue" disabled={officeDisabled || !boxes || product.status === 'Inactive'}
+                    onClick={() => open('send', { product, boxes })}>Send to kiosk <ArrowRight /></button>
+                </div></td>
+              </tr>;
+            })}
+            {!boxedProducts.length && <tr><td colSpan="6" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to start tracking boxes.' : 'No boxed products are available at this location.'}</td></tr>}
+          </tbody>
+        </table> : <table>
+          <thead><tr><th>Product</th><th>SKU</th><th>Available at kiosk</th><th>Minimum quantity</th><th>Update stock</th><th>Action</th></tr></thead>
+          <tbody>
+            {location && locationProducts.map(product => {
+              const stock = kioskStock(product, location.id);
+              const minimum = product.minimumStock ?? 0;
+              const draft = stockDrafts[product.id]?.stock ?? stock;
+              const minimumDraft = minimumDrafts[product.id] ?? minimum;
+              return <tr key={product.id}>
+                <td>{product.name}{product.status === 'Inactive' && <small className="inventory-inactive">Inactive</small>}</td>
+                <td>{product.sku || '—'}</td>
+                <td><strong>{stock}</strong> {productUnit(product)}</td>
+                <td><div className="minimum-stock-edit"><input aria-label={`Minimum quantity for ${product.name}`}
+                  type="number" min="0" max={MAX_STOCK} step="1" value={minimumDraft} disabled={kioskDisabled}
+                  onChange={event => setMinimumDrafts(current => ({ ...current, [product.id]: event.target.value }))} />
+                  <button className="plain" disabled={kioskDisabled || !validQuantity(minimumDraft) || Number(minimumDraft) === minimum}
+                    onClick={() => void saveKiosk(product, true)}>{busy === `minimum-${product.id}` ? 'Saving…' : 'Save minimum'}</button>
+                </div></td>
+                <td><input aria-label={`Stock for ${product.name}`} type="number" min="0" max={MAX_STOCK} step="1" value={draft} disabled={kioskDisabled}
+                  onChange={event => {
+                    const value = event.target.value;
+                    setStockDrafts(current => ({ ...current, [product.id]: { stock: value, expectedStock: current[product.id]?.expectedStock ?? stock } }));
+                  }} /></td>
+                <td><button className="blue" disabled={kioskDisabled || !validQuantity(draft) || Number(draft) === stock}
+                  onClick={() => void saveKiosk(product)}><Save />{busy === `kiosk-${product.id}` ? 'Saving…' : 'Save stock'}</button></td>
+              </tr>;
+            })}
+            {!locationProducts.length && <tr><td colSpan="6" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage kiosk inventory.' : 'No products are available at this location.'}</td></tr>}
+          </tbody>
+        </table>}
+      </div>
+    </section>
 
     {action && <InventoryDialog action={action} location={location}
       busy={busy === 'office'} onClose={() => setAction(null)} onSave={applyAction} />}

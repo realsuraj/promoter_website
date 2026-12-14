@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { repository } from '../core/api.js';
 
 export default function AdminsPage() {
@@ -41,17 +41,19 @@ export default function AdminsPage() {
   function field(name, value) { setDraft(current => ({ ...current, [name]: value })); }
 
   return <>
-    <div className="pagehead"><h1>Admins <small>Accounts</small></h1><span>Home / Admins</span></div>
-    <section className="panel">
-      <div className="toolbar">
-        <button className="green" onClick={() => { setDraft({ login:'', name:'', password:'' }); setFormError(''); setMessage(''); }}><Plus />Create admin</button>
-        <button className="plain" onClick={() => void load()} disabled={loading}><RefreshCw />Refresh</button>
-        <div className="spacer" />
-        <input aria-label="Search admins" placeholder="Search admins…" value={query} onChange={event => setQuery(event.target.value)} />
+    <div className="pagehead"><h1>Admins</h1></div>
+    <section className="panel table-panel">
+      <div className="table-controls">
+        <div className="toolbar">
+          <button className="green" onClick={() => { setDraft({ login:'', name:'', password:'' }); setFormError(''); setMessage(''); }}><Plus />Create admin</button>
+          <button className="plain" onClick={() => void load()} disabled={loading}><RefreshCw />Refresh</button>
+          <div className="spacer" />
+          <div className="search-field"><Search aria-hidden="true" /><input aria-label="Search admins" placeholder="Search admins…" value={query} onChange={event => setQuery(event.target.value)} /></div>
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        {message && <p className="inventory-success" role="status">{message}</p>}
       </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {message && <p className="inventory-success" role="status">{message}</p>}
-      <div className="tablewrap"><table>
+      <div className="tablewrap" role="region" aria-label="Admins table" tabIndex={0}><table>
         <thead><tr><th>#</th><th>Full name</th><th>Username</th><th>Role</th></tr></thead>
         <tbody>{visible.map((admin,index) => <tr key={admin.id}>
           <td>{index+1}</td><td>{admin.name}</td><td>{admin.login}</td>

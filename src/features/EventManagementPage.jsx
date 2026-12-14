@@ -1,4 +1,4 @@
-import React, { Fragment, useEffect, useState } from 'react';
+import React, { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from 'lucide-react';
 import { request } from '../core/api.js';
 import SqlImport from './SqlImport.jsx';
@@ -110,6 +110,11 @@ export default function EventManagementPage({onImported}) {
   const [error, setError] = useState('');
   const [filterError, setFilterError] = useState('');
   const before = cursors.at(-1);
+  const tableViewport = useRef(null);
+
+  useLayoutEffect(() => {
+    tableViewport.current.scrollTop = 0;
+  }, [before, filter]);
 
   useEffect(() => {
     let current = true;
@@ -169,31 +174,33 @@ export default function EventManagementPage({onImported}) {
 
   const update = key => event => setDraft(value => ({...value, [key]: event.target.value}));
   return <>
-    <div className="pagehead"><h1>Event Management <small>Audit trail</small></h1><span>Home / Event Management</span></div>
+    <div className="pagehead"><div><h1>Event Management</h1><p>Audit trail</p></div></div>
     <SqlImport onImported={onImported} onFinished={refresh} />
-    <section className="panel audit-panel" aria-label="Event log">
-      <form className="audit-filters" onSubmit={apply}>
-        <label className="audit-search">Search<input value={draft.search} onChange={update('search')} maxLength={160} placeholder="Admin, record name or ID" /></label>
-        <label>From<input type="date" value={draft.from} onChange={update('from')} /></label>
-        <label>To<input type="date" value={draft.to} onChange={update('to')} /></label>
-        <label>Action<select value={draft.action} onChange={update('action')}><option value="">All actions</option><Options values={actions} /></select></label>
-        <label>Record type<select value={draft.resource} onChange={update('resource')}><option value="">All record types</option><Options values={resources} /></select></label>
-        <label>Outcome<select value={draft.outcome} onChange={update('outcome')}><option value="">All outcomes</option><Options values={outcomes} /></select></label>
-        <div className="audit-tools">
-          <button className="blue" type="submit"><Search />Apply filters</button>
-          <button className="plain" type="button" onClick={reset}>Clear</button>
+    <section className="panel table-panel audit-panel" aria-label="Event log">
+      <div className="table-controls">
+        <form className="audit-filters" onSubmit={apply}>
+          <label className="audit-search">Search<input value={draft.search} onChange={update('search')} maxLength={160} placeholder="Admin, record name or ID" /></label>
+          <label>From<input type="date" value={draft.from} onChange={update('from')} /></label>
+          <label>To<input type="date" value={draft.to} onChange={update('to')} /></label>
+          <label>Action<select value={draft.action} onChange={update('action')}><option value="">All actions</option><Options values={actions} /></select></label>
+          <label>Record type<select value={draft.resource} onChange={update('resource')}><option value="">All record types</option><Options values={resources} /></select></label>
+          <label>Outcome<select value={draft.outcome} onChange={update('outcome')}><option value="">All outcomes</option><Options values={outcomes} /></select></label>
+          <div className="audit-tools">
+            <button className="blue" type="submit"><Search />Apply filters</button>
+            <button className="plain" type="button" onClick={reset}>Clear</button>
+          </div>
+        </form>
+        {filterError && <p className="error audit-error" role="alert">{filterError}</p>}
+        {error && <p className="error audit-error" role="alert">{error}</p>}
+        <div className="audit-toolbar">
+          <span>Times shown in {timestamp.resolvedOptions().timeZone}</span>
+          <button className="plain" onClick={refresh} disabled={loading}><RefreshCw />Refresh</button>
+          <button className="blue" onClick={exportCsv} disabled={loading || exporting || !data.events.length}>
+            <Download />{exporting ? 'Exporting…' : 'Export filtered CSV'}
+          </button>
         </div>
-      </form>
-      {filterError && <p className="error audit-error" role="alert">{filterError}</p>}
-      {error && <p className="error audit-error" role="alert">{error}</p>}
-      <div className="audit-toolbar">
-        <span>Times shown in {timestamp.resolvedOptions().timeZone}</span>
-        <button className="plain" onClick={refresh} disabled={loading}><RefreshCw />Refresh</button>
-        <button className="blue" onClick={exportCsv} disabled={loading || exporting || !data.events.length}>
-          <Download />{exporting ? 'Exporting…' : 'Export filtered CSV'}
-        </button>
       </div>
-      <div className="tablewrap">
+      <div ref={tableViewport} className="tablewrap" role="region" aria-label="Event log table" tabIndex={0}>
         <table className="audit-table" aria-busy={loading}>
           <thead><tr><th scope="col">When</th><th scope="col">Changed by</th><th scope="col">Action</th>
             <th scope="col">Record</th><th scope="col">Outcome</th><th scope="col">Details</th></tr></thead>
@@ -215,13 +222,13 @@ export default function EventManagementPage({onImported}) {
           </tbody>
         </table>
       </div>
-      <div className="audit-pagination">
+      <footer className="audit-pagination">
         <span>Page {cursors.length}</span>
         <button className="plain" disabled={loading || cursors.length === 1} onClick={() => setCursors(values => values.slice(0, -1))}>
           <ChevronLeft />Previous</button>
         <button className="plain" disabled={loading || data.nextBefore === null} onClick={() => setCursors(values => [...values, data.nextBefore])}>
           Next<ChevronRight /></button>
-      </div>
+      </footer>
     </section>
   </>;
 }
