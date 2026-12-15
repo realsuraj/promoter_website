@@ -1,0 +1,23 @@
+services:
+  web:
+    image: ${KIOSK_IMAGE:?Set the website release image}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: local
+    ports:
+      - '127.0.0.1:${KIOSK_WEB_PORT:-18443}:8080'
+    networks: [edge]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/healthz']
+      interval: 15s
+      timeout: 5s
+      retries: 4
+
+networks:
+  edge:
+    external: true
+    name: resolvepro-kiosk-edge
