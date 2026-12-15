@@ -23,13 +23,17 @@ function sessionLock(work) {
   return navigator.locks ? navigator.locks.request('kiosk-admin-session', work) : work();
 }
 
-export async function request(path, method = 'GET', body, allowRefresh = true) {
+export async function request(path, method = 'GET', body, allowRefresh = true, { binary = false, signal } = {}) {
   const sentToken = token;
   const authRequest = path.startsWith('/auth/');
   const multipart = body instanceof FormData;
-  const response = await fetch(base + path, { method, credentials: 'include',
-    headers: { Accept: 'application/json', ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}), ...(!authRequest && sentToken ? { Authorization: 'Bearer ' + sentToken } : {}) },
+  const response = await fetch(base + path, { method, credentials: 'include', signal,
+    headers: { Accept: binary ? 'image/jpeg' : 'application/json', ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}), ...(!authRequest && sentToken ? { Authorization: 'Bearer ' + sentToken } : {}) },
     ...(body ? { body: multipart ? body : JSON.stringify(body) } : {}) });
+  if (binary && response.ok) {
+    if (response.headers.get('Content-Type')?.split(';')[0] !== 'image/jpeg') throw new Error('Invalid image response.');
+    return response.blob();
+  }
   const text = await response.text();
   let data = null;
   if (text.trim()) {
@@ -42,7 +46,7 @@ export async function request(path, method = 'GET', body, allowRefresh = true) {
   if (response.status === 401 && allowRefresh && !authRequest) {
     // A parallel request may already have renewed this access token.
     if (!token || token === sentToken) await renewSession();
-    return request(path, method, body, false);
+    return request(path, method, body, false, {binary, signal});
   }
   if (!response.ok) {
     if (response.status === 401 && !authRequest && !allowRefresh) clearSession();
@@ -51,6 +55,11 @@ export async function request(path, method = 'GET', body, allowRefresh = true) {
     throw error;
   }
   return data;
+}
+
+export function readPromoterPhoto(imageUrl, {thumbnail = false, signal} = {}) {
+  if (!/^\/api\/v1\/photos\/[\da-f-]{36}$/.test(imageUrl)) throw new Error('Invalid photo URL.');
+  return request(imageUrl.slice('/api/v1'.length) + (thumbnail ? '?thumbnail=true' : ''), 'GET', undefined, true, {binary:true, signal});
 }
 
 async function renewSession() {

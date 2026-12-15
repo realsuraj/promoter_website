@@ -845,8 +845,12 @@ th .sort { min-height: auto; padding: 0; background: transparent; color: inherit
 .admin-account-dialog { max-width: 660px; }
 .admin-account-dialog small { color: var(--muted); font-weight: 400; }
 
-.presence-toolbar { align-items: flex-end; flex-wrap: wrap; }
+.presence-panel { flex: 1; }
+.presence-panel > .tablewrap { min-height: 0; }
+.presence-toolbar { align-items: flex-end; }
 .presence-toolbar label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.presence-file-actions { display: flex; gap: 9px; }
+.presence-file-actions > button { width: 36px; padding: 0; }
 .presence-caption { padding: 12px 18px; margin: 0; background: var(--field); color: var(--muted); font-size: 12px; line-height: 1.6; }
 .presence-caption span { display: block; color: var(--muted); }
 .presence-badge { display: inline-block; border-radius: 12px; padding: 4px 8px; font-size: 11px; font-weight: 600; white-space: nowrap; }
@@ -861,8 +865,7 @@ th .sort { min-height: auto; padding: 0; background: transparent; color: inherit
 .presence-details { padding: 18px 22px; background: var(--field); border-left: 3px solid var(--mint-edge); }
 .presence-detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 .presence-detail-head span,.presence-details>p { font-size: 12px; color: var(--muted); line-height: 1.6; }
-.presence-timeline-wrap { margin-top: 10px; max-height: min(42dvh, 360px); overscroll-behavior: contain; }
-.presence-timeline { border-collapse: separate; border-spacing: 0; font-size: 12px; min-width: 790px; }
+.presence-timeline { margin-top: 10px; border-collapse: separate; border-spacing: 0; font-size: 12px; min-width: 790px; }
 .presence-timeline thead th { position: sticky; top: 0; z-index: 1; }
 .presence-timeline td { vertical-align: top; }
 .presence-timeline a { color: var(--accent); }

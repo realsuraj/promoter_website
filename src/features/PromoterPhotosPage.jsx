@@ -1,0 +1,134 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ImageOff, MapPin, RefreshCw } from 'lucide-react';
+import { readPromoterPhoto, request } from '../core/api.js';
+import './promoter-photos.css';
+
+const photoType = photo => photo.kind === 'PROFILE' ? 'Profile photo' : 'Work photo';
+const photoTime = (value, zone) => new Intl.DateTimeFormat('en-IN', {
+  dateStyle:'medium', timeStyle:'short', timeZone:zone || 'Asia/Kolkata',
+}).format(new Date(value));
+
+const photoCoordinates = photo => photo.latitude == null || photo.longitude == null ? '' :
+  `${photo.latitude.toFixed(6)}, ${photo.longitude.toFixed(6)}`;
+
+function PhotoImage({photo, thumbnail = false}) {
+  const [image, setImage] = useState({url:'', failed:false});
+  useEffect(() => {
+    const controller = new AbortController();
+    let objectUrl;
+    async function load() {
+      try {
+        const blob = await readPromoterPhoto(photo.imageUrl, {thumbnail, signal:controller.signal});
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(blob);
+        setImage({url:objectUrl, failed:false});
+      } catch {
+        if (!controller.signal.aborted) setImage({url:'', failed:true});
+      }
+    }
+    void load();
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [photo.imageUrl, thumbnail]);
+  if (!image.url || image.failed) return <span className="photo-placeholder">
+    {image.failed && <ImageOff aria-hidden="true" />}{image.failed ? 'Image unavailable' : 'Loading image…'}
+  </span>;
+  return <img src={image.url} alt={`${photoType(photo)} by ${photo.promoterName}`}
+    onError={() => setImage({url:'', failed:true})} />;
+}
+
+function PhotoLocation({photo}) {
+  const coordinates = photoCoordinates(photo);
+  if (!coordinates) return null;
+  return <a className="photo-location" href={`https://www.google.com/maps?q=${photo.latitude},${photo.longitude}`}
+    target="_blank" rel="noopener noreferrer"><MapPin aria-hidden="true" />{coordinates}</a>;
+}
+
+function PhotoDetails({photo, onClose}) {
+  const dialog = useRef(null);
+  useEffect(() => { dialog.current.showModal(); }, []);
+  const at = value => photoTime(value, photo.timezone);
+  return <dialog className="dialog photo-dialog" ref={dialog} onClose={onClose} aria-labelledby="photo-detail-title">
+    <header><h2 id="photo-detail-title">{photo.promoterName}</h2></header>
+    <div className="photo-detail-body">
+      <div className="photo-detail-image"><PhotoImage photo={photo} /></div>
+      <dl>
+        <dt>Employee ID</dt><dd>{photo.employeeCode}</dd>
+        <dt>Kiosk</dt><dd>{photo.locationName || 'Unassigned'}</dd>
+        <dt>Photo</dt><dd>{photoType(photo)} · {photo.source === 'CAMERA' ? 'Camera' : 'Gallery'}</dd>
+        {photo.capturedAt && <><dt>Camera time</dt><dd>{at(photo.capturedAt)}</dd></>}
+        <dt>Uploaded</dt><dd>{at(photo.uploadedAt)} · {photo.timezone}</dd>
+        {photo.locationAt && <>
+          <dt>GPS time</dt><dd>{at(photo.locationAt)}</dd>
+          <dt>GPS coordinates</dt><dd><PhotoLocation photo={photo} /></dd>
+          <dt>GPS accuracy</dt><dd>{photo.accuracyMeters.toFixed(1)} m</dd>
+        </>}
+        {photo.note && <><dt>Note</dt><dd>{photo.note}</dd></>}
+      </dl>
+    </div>
+    <form method="dialog"><footer><button className="plain">Close</button></footer></form>
+  </dialog>;
+}
+
+export default function PromoterPhotosPage() {
+  const [kind, setKind] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [photos, setPhotos] = useState([]);
+  const [next, setNext] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState(null);
+  const pending = useRef(null);
+
+  async function load(filter, before) {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true);
+    setError('');
+    if (!before) { setPhotos([]); setNext(null); }
+    const params = new URLSearchParams({...(filter && {kind:filter}), ...(before && {before})});
+    try {
+      const page = await request(`/admin/promoter-photos?${params}`, 'GET', undefined, true, {signal:controller.signal});
+      if (controller.signal.aborted) return;
+      setPhotos(current => before ? [...current, ...page.items] : page.items);
+      setNext(page.nextBefore);
+    } catch {
+      if (!controller.signal.aborted) setError('Could not load promoter photos.');
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  useEffect(() => { void load(kind); return () => pending.current?.abort(); }, [kind, revision]);
+
+  return <>
+    <div className="pagehead"><h1>Promoter Photos</h1></div>
+    <div className="photo-toolbar">
+      <label>Photo type <select value={kind} onChange={event => setKind(event.target.value)}>
+        <option value="">All photos</option><option value="WORK">Work photos</option><option value="PROFILE">Profile photos</option>
+      </select></label>
+      <button className="plain" type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw />Refresh</button>
+    </div>
+    {error && <p role="alert" className="error">{error}</p>}
+    {!photos.length && <p className="photo-empty" role="status">{loading ? 'Loading photos…' : error ? '' : 'No photos uploaded yet.'}</p>}
+    <div className="photo-grid">
+      {photos.map(photo => <article className="panel photo-card" key={photo.id}>
+        <button className="photo-preview" type="button" onClick={() => setSelected(photo)}
+          aria-label={`View ${photoType(photo).toLowerCase()} by ${photo.promoterName}`}><PhotoImage photo={photo} thumbnail /></button>
+        <div className="photo-card-body">
+          <h2>{photo.promoterName}</h2>
+          <p>{photo.employeeCode} · {photo.locationName || 'Unassigned'}</p>
+          <p>{photoType(photo)} · {photoTime(photo.capturedAt || photo.uploadedAt, photo.timezone)}</p>
+          <PhotoLocation photo={photo} />
+        </div>
+      </article>)}
+    </div>
+    {next && <button type="button" className="plain photo-more" disabled={loading} onClick={() => void load(kind,next)}>
+      {loading ? 'Loading photos…' : 'Load more'}
+    </button>}
+    {selected && <PhotoDetails photo={selected} onClose={() => setSelected(null)} />}
+  </>;
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine, Moon, Sun } from 'lucide-react';
+import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine, Moon, Sun, Images } from 'lucide-react';
 import { login, logout, restoreSession } from '../core/api.js';
 import { modules } from '../features/modules.js';
 import CrudPage from '../shared/CrudPage.jsx';
@@ -9,6 +9,7 @@ import AnalyticsDashboard from '../features/AnalyticsDashboard.jsx';
 import InventoryPage from '../features/InventoryPage.jsx';
 import AdminsPage from '../features/AdminsPage.jsx';
 import PresencePage from '../features/PresencePage.jsx';
+import PromoterPhotosPage from '../features/PromoterPhotosPage.jsx';
 import EventManagementPage from '../features/EventManagementPage.jsx';
 import useTheme from './useTheme.js';
 
@@ -129,7 +130,7 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       const key = location.hash.slice(1);
-      setActive(['admins', 'events'].includes(key) || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
+      setActive(['admins', 'events', 'promoter-photos'].includes(key) || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
     };
     sync(); window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
   }, []);
@@ -171,6 +172,7 @@ export default function App() {
             <NavLink page={page} value={key} icon={icons[key]}>{module.title}</NavLink>
           </React.Fragment>
         )}
+        <NavLink page={page} value="promoter-photos" icon={Images}>Promoter Photos</NavLink>
         {isSuperAdmin && <>
           <div className="navlabel">Administration</div>
           <NavLink page={page} value="admins" icon={ShieldCheck}>Admins</NavLink>
@@ -190,6 +192,7 @@ export default function App() {
         page === 'admins' ? <AdminsPage /> :
         page === 'events' ? <EventManagementPage onImported={imported} /> :
         page === 'presence' ? <PresencePage /> :
+        page === 'promoter-photos' ? <PromoterPhotosPage /> :
         inventoryView ? <InventoryPage key={`inventory-${revision}`} view={inventoryView} /> : <>
           <div className="pagehead"><h1>{modules[page].title}</h1></div>
           {page === 'sales' && <SqlImport onImported={imported} />}

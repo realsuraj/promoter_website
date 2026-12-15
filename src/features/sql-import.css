@@ -1,6 +1,8 @@
 .importpanel { padding: 9px 16px; margin-bottom: var(--page-gap); }
 .content > .importpanel { min-height: 0; max-height: min(220px, 27dvh); overflow: auto; }
-.importpanel p{line-height:1.5;max-width:850px}
+.importpanel p, .sql-import-body p { line-height: 1.5; max-width: 850px; }
+.dialog.sql-import-dialog { width: min(620px, calc(100% - 32px)); padding: 0; }
+.sql-import-body { padding: 0 20px 16px; }
 .importcontrols{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
 .importcontrols label{display:grid;gap:6px}
 .importcontrols input{max-width:100%}

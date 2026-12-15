@@ -1,5 +1,5 @@
 import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Download, RefreshCw, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, LoaderCircle, RefreshCw, Trash2 } from 'lucide-react';
 import { recordReportExport, request } from '../core/api.js';
 import SqlImport from './SqlImport.jsx';
 
@@ -63,7 +63,7 @@ function Timeline({day,loading,error}) {
   return <div className="presence-details">
     <div className="presence-detail-head"><strong>{day.promoter} · {day.date}</strong>
       <span>{clock(day.shiftStart,day.timezone)}–{clock(day.shiftEnd,day.timezone)} · {day.timezone}</span></div>
-    {rows.length ? <div className="tablewrap presence-timeline-wrap" role="region" aria-label="Saved GPS fixes" tabIndex={0}><table className="presence-timeline">
+    {rows.length ? <table className="presence-timeline" aria-label="Saved GPS fixes">
       <thead><tr><th scope="col">GPS time</th><th scope="col">Presence</th><th scope="col">Coordinates</th><th scope="col">Distance</th><th scope="col">Evidence</th></tr></thead>
       <tbody>{rows.map(({fix,overtime}) => {
         const captured = clock(fix.capturedAt,day.timezone,true);
@@ -77,7 +77,7 @@ function Timeline({day,loading,error}) {
             onClick={() => showEvidence(fix)}>{fix.source || 'GPS'}{fix.sequence == null ? '' : ` · #${fix.sequence}`}</button></td>
         </tr>;
       })}</tbody>
-    </table></div> : <p>No GPS fixes saved for this work date.</p>}
+    </table> : <p>No GPS fixes saved for this work date.</p>}
     <dialog className="dialog presence-evidence-dialog" ref={evidenceDialog} aria-label="GPS evidence">
       <header><h2>GPS evidence</h2></header>
       {evidence && <div className="presence-fix">
@@ -154,6 +154,15 @@ export default function PresencePage() {
     return () => { active=false;clearTimeout(timer);requestVersion.current++; };
   },[load]);
   const visible=rows.filter(row => (row.promoter+' '+row.employeeCode+' '+row.location).toLowerCase().includes(query.trim().toLowerCase()));
+  function handleImport(result) {
+    const latest = result.workDates?.at(-1);
+    if (!latest || (latest >= from && latest <= to)) {
+      void load();
+    } else {
+      setFrom(latest);
+      setTo(latest);
+    }
+  }
   function toggle(row) {
     if(!open.has(row.id)) void loadDetail(row);
     setOpen(current => { const next=new Set(current);if(next.has(row.id)) next.delete(row.id);else next.add(row.id);return next; });
@@ -226,15 +235,6 @@ export default function PresencePage() {
   }
   return <>
     <div className="pagehead"><div><h1>Promoter Presence</h1><p>Daily attendance and saved GPS records</p></div></div>
-    <SqlImport onImported={result => {
-      const latest = result.workDates?.at(-1);
-      if (!latest || (latest >= from && latest <= to)) {
-        void load();
-      } else {
-        setFrom(latest);
-        setTo(latest);
-      }
-    }} />
     <section className="panel table-panel presence-panel">
       <div className="table-controls">
         <div className="toolbar presence-toolbar">
@@ -245,7 +245,14 @@ export default function PresencePage() {
           <button className="plain" onClick={() => void load()} disabled={loading}><RefreshCw />Refresh</button>
           <div className="spacer" />
           <input aria-label="Search attendance" placeholder="Search attendance…" value={query} onChange={event => setQuery(event.target.value)} />
-          <button className="blue" onClick={exportCsv} disabled={loading || exporting || !!deleting || !visible.length}><Download />{exporting ? 'Exporting…' : 'Export attendance'}</button>
+          <div className="presence-file-actions">
+            <SqlImport iconOnly onImported={handleImport} />
+            <button type="button" className="blue" onClick={exportCsv}
+              disabled={loading || exporting || !!deleting || !visible.length}
+              aria-label="Export attendance" aria-busy={exporting} title={exporting ? 'Exporting…' : 'Export attendance'}>
+              {exporting ? <LoaderCircle className="spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
+            </button>
+          </div>
         </div>
         <p className="presence-caption">Punch-ins appear as soon as they sync. Hours of work update as GPS fixes arrive, from punch-in to the last saved fix in each session.
           {updated && <span> Updated {updated.toLocaleTimeString()} · refreshes every {refreshInterval/1000} seconds</span>}</p>
