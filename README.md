@@ -1,5 +1,7 @@
 ﻿# Kiosk Admin
 
+See the [website deployment guide](deploy/README.md) for this repository’s GitHub Actions and production configuration.
+
 ## Run
 
 Start the Java service in `../java-backend`, then run `npm install` and `npm run dev`. Vite proxies `/api` to `http://localhost:8080`. `npm run build` creates `dist/`.
