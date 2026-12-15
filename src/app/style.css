@@ -857,10 +857,13 @@ th .sort { min-height: auto; padding: 0; background: transparent; color: inherit
 .presence-muted { display: block; font-size: 11px; color: var(--muted); margin-top: 5px; }
 .presence-panel progress { display: block; width: 120px; height: 5px; margin-top: 7px; accent-color: var(--accent); }
 .presence-child>td { padding: 0!important; }
+.presence-panel:has(.presence-child) > .tablewrap > table > thead th { position: static; }
 .presence-details { padding: 18px 22px; background: var(--field); border-left: 3px solid var(--mint-edge); }
 .presence-detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 .presence-detail-head span,.presence-details>p { font-size: 12px; color: var(--muted); line-height: 1.6; }
-.presence-timeline { font-size: 12px; min-width: 1000px; }
+.presence-timeline-wrap { margin-top: 10px; max-height: min(42dvh, 360px); overscroll-behavior: contain; }
+.presence-timeline { border-collapse: separate; border-spacing: 0; font-size: 12px; min-width: 790px; }
+.presence-timeline thead th { position: sticky; top: 0; z-index: 1; }
 .presence-timeline td { vertical-align: top; }
 .presence-timeline a { color: var(--accent); }
 .presence-fix { display: flex; flex-direction: column; gap: 4px; max-width: 300px; padding: 9px 0; overflow-wrap: anywhere; }
