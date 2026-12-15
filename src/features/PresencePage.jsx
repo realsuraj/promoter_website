@@ -9,7 +9,7 @@ const labels = {
   NO_VERIFIED_PRESENCE:'No recorded presence', UNVERIFIED:'GPS recorded',
   WITHIN_GEOFENCE:'Present at kiosk', OUTSIDE_GEOFENCE:'Outside kiosk', LOW_ACCURACY:'GPS recorded',
   MOCK_LOCATION:'Mock location', LOCATION_UNCONFIGURED:'Kiosk coordinates missing', OUTSIDE_SHIFT:'Outside shift',
-  IMPORTED_UNVERIFIED:'Present at kiosk', LOCATION_STALE:'GPS update overdue',
+  IMPORTED_UNVERIFIED:'Present at kiosk', LOCATION_STALE:'GPS update overdue', WAITING_FOR_GPS:'Waiting for GPS',
   DEVICE_KIOSK_REPORTED:'Kiosk coordinates reported', LOCATION_ASSIGNMENT_CHANGED:'Kiosk assignment changed',
 };
 const label = value => labels[value] || String(value || 'Unknown').replaceAll('_',' ');
@@ -26,6 +26,10 @@ const metres = value => value == null ? '—' : numeric(value)+' m';
 const dayPath = row => '/admin/attendance/'+encodeURIComponent(row.promoterId)+'/'+row.date;
 const recordedMinutes = day => day.recordedMinutes ?? day.verifiedMinutes;
 const workMinutes = row => row.workMinutes == null ? '—' : `${row.workMinutes} min`;
+function PunchTime({value,day}) {
+  const date = value && localDate(value,day.timezone);
+  return <>{clock(value,day.timezone)}{date && date!==day.date && <small className="presence-muted">{date}</small>}</>;
+}
 const savedSlots = day => [
   ...(day.intervals ?? []),
   ...(day.overtimeIntervals ?? []).map(slot => ({...slot,overtime:true})),
@@ -34,7 +38,7 @@ const refreshInterval = 5000;
 function Badge({status}) {
   return <span className={'presence-badge '+(['FULL_DAY','WITHIN_GEOFENCE'].includes(status) ? 'presence-good'
     : ['HALF_DAY','PARTIAL','DEVICE_KIOSK_REPORTED'].includes(status) ? 'presence-warning'
-    : ['PUNCH_RECORDED','GPS_RECORDED','NOT_STARTED'].includes(status) ? 'presence-neutral' : 'presence-issue')}>{label(status)}</span>;
+    : ['PUNCH_RECORDED','GPS_RECORDED','NOT_STARTED','WAITING_FOR_GPS'].includes(status) ? 'presence-neutral' : 'presence-issue')}>{label(status)}</span>;
 }
 
 function Timeline({day,loading,error}) {
@@ -177,14 +181,14 @@ export default function PresencePage() {
       const cell=value => '"'+String(value ?? '').replace(/^[\u0000-\u0020]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
       const data=[['Record type','Attendance day ID','Work date','Promoter','Employee ID','Location','Timezone','Status',
         'Recorded minutes','Target minutes','From UTC','To UTC','Captured UTC','Event ID','Latitude','Longitude','Accuracy metres','Distance metres',
-        'OT minutes','Hours of work (minutes)','Last punch-out UTC']];
+        'OT minutes','Hours of work (minutes)','Last punch-out UTC','First punch-in UTC']];
       for (let offset=0;offset<visible.length;offset+=6) {
         const days=await Promise.all(visible.slice(offset,offset+6).map(row =>
           request(dayPath(row))));
         for (const day of days) {
           const identity=[day.id,day.date,day.promoter,day.employeeCode,day.location,day.timezone];
           data.push(['attendance_day',...identity,label(day.dailyStatus),recordedMinutes(day),day.expectedMinutes,day.shiftStart,day.shiftEnd,
-            ...Array(6).fill(null),day.overtimeMinutes,day.workMinutes,day.lastPunchOutAt]);
+            ...Array(6).fill(null),day.overtimeMinutes,day.workMinutes,day.lastPunchOutAt,day.firstPunchInAt]);
           for (const interval of savedSlots(day)) {
             for (const fix of interval.samples) {
               const credit=fix.eventId===interval.latest?.eventId ? interval.creditedMinutes : null;
@@ -237,20 +241,18 @@ export default function PresencePage() {
           <input aria-label="Search attendance" placeholder="Search attendance…" value={query} onChange={event => setQuery(event.target.value)} />
           <button className="blue" onClick={exportCsv} disabled={loading || exporting || !!deleting || !visible.length}><Download />{exporting ? 'Exporting…' : 'Export attendance'}</button>
         </div>
-        <p className="presence-caption">Hours of work run from punch-in to the last saved GPS fix in each session. Full day uses the assigned target hours and half day starts at half the target.
+        <p className="presence-caption">Punch-ins appear as soon as they sync. Hours of work update as GPS fixes arrive, from punch-in to the last saved fix in each session.
           {updated && <span> Updated {updated.toLocaleTimeString()} · refreshes every {refreshInterval/1000} seconds</span>}</p>
         {error && <p className="error" role="alert">{error}</p>}
         {deleteMessage && <p className="delete-result delete-success" role="status">{deleteMessage}</p>}
       </div>
       <div className="tablewrap" role="region" aria-label="Attendance table" tabIndex={0}><table>
-        <thead><tr><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Attendance</th><th>Hours of work</th><th>Punch-out time</th><th>OT hours</th><th>Last GPS</th><th>Tracking</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Punch-in time</th><th>Hours of work</th><th>Punch-out time</th><th>OT hours</th><th>Last GPS</th><th>Tracking</th><th>Actions</th></tr></thead>
         <tbody>{visible.map(row => <Fragment key={row.id}>
           <tr><td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>
-            <td>{row.location || 'No kiosk assigned'}</td><td><Badge status={row.dailyStatus} /></td>
+            <td>{row.location || 'No kiosk assigned'}</td><td><PunchTime value={row.firstPunchInAt} day={row} /></td>
             <td><strong>{workMinutes(row)}</strong></td>
-            <td>{clock(row.lastPunchOutAt,row.timezone)}
-              {row.lastPunchOutAt && localDate(row.lastPunchOutAt,row.timezone)!==row.date &&
-                <small className="presence-muted">{localDate(row.lastPunchOutAt,row.timezone)}</small>}</td>
+            <td><PunchTime value={row.lastPunchOutAt} day={row} /></td>
             <td><strong>{hours(row.overtimeMinutes)}</strong></td>
             <td>{clock(row.lastSampleAt,row.timezone)}<small className="presence-muted">{row.timezone}</small></td>
             <td><Badge status={row.presenceStatus} /><small className="presence-muted">{row.sampleCount} saved {row.sampleCount === 1 ? 'fix' : 'fixes'}{row.shiftEnded ? ' · Shift ended' : ''}</small></td>
