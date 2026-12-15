@@ -112,8 +112,8 @@ export const backOfficeInventory = {
   list: () => request(backOfficePath),
   setBoxSize: (productId, unitsPerBox, expectedUnitsPerBox) => request(
     `${backOfficePath}/products/${encodeURIComponent(productId)}/box-size`, 'PUT', { unitsPerBox, expectedUnitsPerBox }),
-  setStock: (locationId, productId, boxes, expectedBoxes) => request(
-    `${backOfficePath}/locations/${encodeURIComponent(locationId)}/products/${encodeURIComponent(productId)}/stock`, 'PUT', { boxes, expectedBoxes }),
+  setStock: (locationId, productId, stock) => request(
+    `${backOfficePath}/locations/${encodeURIComponent(locationId)}/products/${encodeURIComponent(productId)}/stock`, 'PUT', stock),
   send: body => request(backOfficePath + '/transfers', 'POST', body),
 };
 
