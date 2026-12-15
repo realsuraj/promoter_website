@@ -15,8 +15,9 @@ const labels = {
 const label = value => labels[value] || String(value || 'Unknown').replaceAll('_',' ');
 const today = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date());
 const hours = minutes => Math.floor((minutes || 0)/60)+'h '+((minutes || 0)%60)+'m';
-const clock = (value,zone) => value ? new Intl.DateTimeFormat('en-IN',{
+const clock = (value,zone,showSeconds=false) => value ? new Intl.DateTimeFormat('en-IN',{
   timeZone:zone || 'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false,
+  second:showSeconds ? '2-digit' : undefined,
 }).format(new Date(value)) : '—';
 const localDate = (value,zone) => new Intl.DateTimeFormat('en-CA',{
   timeZone:zone || 'Asia/Kolkata',
@@ -25,7 +26,7 @@ const numeric = (value,digits=1) => value == null ? '—' : Number(value).toFixe
 const metres = value => value == null ? '—' : numeric(value)+' m';
 const dayPath = row => '/admin/attendance/'+encodeURIComponent(row.promoterId)+'/'+row.date;
 const recordedMinutes = day => day.recordedMinutes ?? day.verifiedMinutes;
-const workMinutes = row => row.workMinutes == null ? '—' : `${row.workMinutes} min`;
+const workDuration = row => row.workMinutes == null ? '—' : hours(row.workMinutes);
 function PunchTime({value,day}) {
   const date = value && localDate(value,day.timezone);
   return <>{clock(value,day.timezone)}{date && date!==day.date && <small className="presence-muted">{date}</small>}</>;
@@ -34,6 +35,14 @@ const savedSlots = day => [
   ...(day.intervals ?? []),
   ...(day.overtimeIntervals ?? []).map(slot => ({...slot,overtime:true})),
 ].filter(slot => slot.samples.length).sort((a,b) => a.from.localeCompare(b.from));
+function savedFixes(day) {
+  const regular = (day.intervals ?? []).flatMap(slot => slot.samples);
+  const overtime = day.overtimeIntervals?.flatMap(slot => slot.samples) ?? day.outsideShiftSamples ?? [];
+  return [
+    ...regular.map(fix => ({fix,overtime:false})),
+    ...overtime.map(fix => ({fix,overtime:true})),
+  ].sort((a,b) => Date.parse(a.fix.capturedAt)-Date.parse(b.fix.capturedAt));
+}
 const refreshInterval = 5000;
 function Badge({status}) {
   return <span className={'presence-badge '+(['FULL_DAY','WITHIN_GEOFENCE'].includes(status) ? 'presence-good'
@@ -46,27 +55,25 @@ function Timeline({day,loading,error}) {
   const [evidence,setEvidence] = useState(null);
   if (error) return <p className="error" role="alert">{error}</p>;
   if (!day) return <p role="status">{loading ? 'Loading GPS updates…' : 'No details available.'}</p>;
-  const rows = savedSlots(day).flatMap(slot => slot.samples.map(fix => ({slot,fix})));
+  const rows = savedFixes(day);
   function showEvidence(fix) {
     setEvidence(fix);
     evidenceDialog.current.showModal();
   }
   return <div className="presence-details">
     <div className="presence-detail-head"><strong>{day.promoter} · {day.date}</strong>
-      <span>{clock(day.shiftStart,day.timezone)}–{clock(day.shiftEnd,day.timezone)} · {day.timezone} · GPS every {day.presenceIntervalMinutes ?? 15} min</span></div>
+      <span>{clock(day.shiftStart,day.timezone)}–{clock(day.shiftEnd,day.timezone)} · {day.timezone}</span></div>
     {rows.length ? <div className="tablewrap presence-timeline-wrap" role="region" aria-label="Saved GPS fixes" tabIndex={0}><table className="presence-timeline">
-      <thead><tr><th scope="col">Interval</th><th scope="col">GPS time</th><th scope="col">Presence</th><th scope="col">Coordinates</th><th scope="col">Distance</th><th scope="col">Counted</th><th scope="col">Evidence</th></tr></thead>
-      <tbody>{rows.map(({slot,fix}) => {
-        const showsCount = fix.eventId===slot.latest?.eventId;
+      <thead><tr><th scope="col">GPS time</th><th scope="col">Presence</th><th scope="col">Coordinates</th><th scope="col">Distance</th><th scope="col">Evidence</th></tr></thead>
+      <tbody>{rows.map(({fix,overtime}) => {
+        const captured = clock(fix.capturedAt,day.timezone,true);
         return <tr key={fix.eventId}>
-          <td>{clock(slot.from,day.timezone)}–{clock(slot.to,day.timezone)}{slot.overtime && <small className="presence-muted">OT</small>}</td>
-          <td>{clock(fix.capturedAt,day.timezone)}</td><td><Badge status={fix.status} /></td>
+          <td>{captured}{overtime && <small className="presence-muted">OT</small>}</td><td><Badge status={fix.status} /></td>
           <td><a href={'https://www.google.com/maps?q='+fix.latitude+','+fix.longitude} target="_blank" rel="noopener noreferrer"
-            aria-label={'Map for '+clock(fix.capturedAt,day.timezone)}>{numeric(fix.latitude,6)}, {numeric(fix.longitude,6)}</a></td>
+            aria-label={'Map for '+captured}>{numeric(fix.latitude,6)}, {numeric(fix.longitude,6)}</a></td>
           <td>{metres(fix.distanceMeters)}</td>
-          <td>{showsCount ? `${slot.creditedMinutes} min` : '—'}</td>
           <td><button type="button" className="presence-evidence"
-            aria-label={`GPS evidence for ${clock(fix.capturedAt,day.timezone)}${fix.sequence == null ? '' : `, fix ${fix.sequence}`}`}
+            aria-label={`GPS evidence for ${captured}${fix.sequence == null ? '' : `, fix ${fix.sequence}`}`}
             onClick={() => showEvidence(fix)}>{fix.source || 'GPS'}{fix.sequence == null ? '' : ` · #${fix.sequence}`}</button></td>
         </tr>;
       })}</tbody>
@@ -74,7 +81,7 @@ function Timeline({day,loading,error}) {
     <dialog className="dialog presence-evidence-dialog" ref={evidenceDialog} aria-label="GPS evidence">
       <header><h2>GPS evidence</h2></header>
       {evidence && <div className="presence-fix">
-        <strong>{clock(evidence.capturedAt,day.timezone)} · {label(evidence.status)}</strong>
+        <strong>{clock(evidence.capturedAt,day.timezone,true)} · {label(evidence.status)}</strong>
         <span>{numeric(evidence.latitude,6)}, {numeric(evidence.longitude,6)} · accuracy {metres(evidence.accuracyMeters)} · distance {metres(evidence.distanceMeters)}</span>
         <span>{evidence.source} · device {evidence.deviceId} · sequence {evidence.sequence}</span>
         <span>Received {evidence.receivedAt ? new Intl.DateTimeFormat('en-IN',{timeZone:day.timezone,dateStyle:'medium',timeStyle:'short'}).format(new Date(evidence.receivedAt)) : '—'}</span>
@@ -83,7 +90,6 @@ function Timeline({day,loading,error}) {
     </dialog>
     {!!day.presenceReports.length && <div className="presence-other"><h3>Reported punch times</h3>
       {day.presenceReports.map(report => <p key={report.id}>{clock(report.checkedInAt,day.timezone)}–{report.checkedOutAt ? clock(report.checkedOutAt,day.timezone) : 'Not checked out'} · {report.location}</p>)}
-      <small>Attendance time comes from recorded GPS intervals.</small>
     </div>}
   </div>;
 }
@@ -251,7 +257,7 @@ export default function PresencePage() {
         <tbody>{visible.map(row => <Fragment key={row.id}>
           <tr><td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>
             <td>{row.location || 'No kiosk assigned'}</td><td><PunchTime value={row.firstPunchInAt} day={row} /></td>
-            <td><strong>{workMinutes(row)}</strong></td>
+            <td><strong>{workDuration(row)}</strong></td>
             <td><PunchTime value={row.lastPunchOutAt} day={row} /></td>
             <td><strong>{hours(row.overtimeMinutes)}</strong></td>
             <td>{clock(row.lastSampleAt,row.timezone)}<small className="presence-muted">{row.timezone}</small></td>
