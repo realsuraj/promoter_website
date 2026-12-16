@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw, Save, X } from 'lucide-react';
-import { backOfficeInventory, repository, updateProductLocationStocks, updateProductMinimumStock } from '../core/api.js';
+import { backOfficeInventory, repository, request, updateProductLocationStocks, updateProductMinimumStock } from '../core/api.js';
 import { isProductAvailableAt, MAX_UNITS_PER_BOX } from './productPricing.js';
 
 const MAX_STOCK = 2147483647;
@@ -14,6 +14,44 @@ const validQuantity = (value, min = 0, max = MAX_STOCK) => value !== '' &&
 
 function requestId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function PromoterInventoryPolicy() {
+  const [policy, setPolicy] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request('/admin/inventory-policy', 'GET', undefined, true, { signal: controller.signal })
+      .then(setPolicy)
+      .catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
+    return () => controller.abort();
+  }, []);
+
+  async function update(mondayOnly) {
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      setPolicy(await request('/admin/inventory-policy', 'PUT', { mondayOnly }));
+      setMessage('Promoter inventory schedule saved.');
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="inventory-policy">
+    <label><input type="checkbox" checked={policy?.mondayOnly ?? false} disabled={!policy || saving}
+      onChange={event => void update(event.target.checked)} />
+      Allow promoter inventory updates only on Mondays (IST)
+    </label>
+    {error && <p className="error" role="alert">{error}</p>}
+    {message && <span role="status">{message}</span>}
+  </div>;
 }
 
 export default function InventoryPage({ view }) {
@@ -150,6 +188,7 @@ export default function InventoryPage({ view }) {
             </select>
           </label>
         </div>
+        <PromoterInventoryPolicy />
         {loadError && <p className="error" role="alert">Unable to load inventory. {loadError}</p>}
         {showBackOffice && officeError && <p className="error" role="alert">Unable to load back-office inventory. {officeError}</p>}
         {showBackOffice && inventory.unassignedBoxes > 0 && <p className="error" role="status">{inventory.unassignedBoxes} boxes from the previous back-office setup still need a location.</p>}

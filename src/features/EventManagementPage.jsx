@@ -14,12 +14,15 @@ const resources = {
   MOBILE_IMPORT: 'Sales and presence CSV', LOGIN_CSV: 'Promoter login CSV', AUDIT_LOG: 'Event log',
 };
 const outcomes = { SUCCEEDED: 'Succeeded', FAILED: 'Failed' };
+const actorRoles = { SUPER_ADMIN: 'Super admin', ADMIN: 'Admin', PROMOTER: 'Promoter' };
 const fieldLabels = {
   sku: 'SKU', imageUrl: 'Image URL', fileCount: 'Files uploaded', sizeBytes: 'File size in bytes',
   rows: 'CSV rows', changedRecords: 'Changed records', additionalChangedRecords: 'Additional changed records',
   totals: 'Import totals', productIds: 'Product IDs', reportFrom: 'Export from', reportTo: 'Export to',
   locationSamplesAdded: 'GPS fixes added', locationSamplesSkipped: 'GPS fixes skipped',
   presenceAdded: 'Check-ins added', presenceSkipped: 'Check-ins skipped', presenceUpdated: 'Checkouts added',
+  kioskStock: 'Kiosk units', boxes: 'Sealed boxes', looseMinis: 'Loose units',
+  mondayOnly: 'Monday-only promoter inventory updates',
 };
 const emptyFilter = { from: '', to: '', action: '', resource: '', outcome: '', search: '' };
 const timestamp = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
@@ -73,7 +76,7 @@ function EventDetails({id}) {
   return <section className="audit-details" id={'audit-details-' + id} aria-label={'Event ' + id + ' details'}>
     <dl className="audit-metadata">
       <div><dt>Event ID</dt><dd>{id}</dd></div>
-      <div><dt>Account role</dt><dd>{detail.actorRole === 'SUPER_ADMIN' ? 'Super admin' : 'Admin'}</dd></div>
+      <div><dt>Account role</dt><dd>{actorRoles[detail.actorRole] || detail.actorRole}</dd></div>
       <div><dt>Actor ID</dt><dd>{detail.actorId}</dd></div>
       {detail.recordId && <div><dt>Record ID</dt><dd>{detail.recordId}</dd></div>}
       <div><dt>Recorded at (UTC)</dt><dd><time dateTime={detail.occurredAt}>{detail.occurredAt}</time></dd></div>
@@ -209,7 +212,7 @@ export default function EventManagementPage({onImported}) {
               : data.events.map(event => <Fragment key={event.id}>
                 <tr>
                   <td><time dateTime={event.occurredAt}>{timestamp.format(new Date(event.occurredAt))}</time></td>
-                  <td><strong>{event.actorName}</strong><small>{event.actorLogin}</small></td>
+                  <td><strong>{event.actorName}</strong><small>{event.actorLogin}{event.actorRole === 'PROMOTER' && ' · Promoter'}</small></td>
                   <td>{event.outcome === 'FAILED' && event.action === 'IMPORT' ? 'Import attempted' : actions[event.action] || event.action}</td>
                   <td><strong>{event.recordLabel || resources[event.resource]}</strong>
                     {event.recordLabel && <small>{resources[event.resource] || event.resource}</small>}</td>

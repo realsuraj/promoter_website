@@ -692,6 +692,9 @@ th .sort { min-height: auto; padding: 0; background: transparent; color: inherit
 .sales-product-placeholder svg { width: 17px; height: 17px; }
 .sales-child-thumb.sales-product-placeholder svg { width: 14px; height: 14px; }
 .inventory-toolbar { border-bottom: 1px solid var(--soft-line); }
+.inventory-policy { display: grid; gap: 5px; padding: 8px 14px; border-bottom: 1px solid var(--soft-line); }
+.inventory-policy label { display: flex; align-items: center; gap: 8px; }
+.inventory-policy input[type=checkbox] { width: auto; margin: 0; }
 .inventory-toolbar .location-picker { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .inventory-toolbar select { min-width: min(200px, 100%); }
 .inventory-summary { display: flex; align-items: center; gap: 7px; color: var(--muted); margin-left: 10px; }
