@@ -8,6 +8,7 @@ const productsRepo = repository('products');
 const locationsRepo = repository('locations');
 const kioskStock = (product, locationId) => product.locationStocks?.find(stock => stock.locationId === locationId)?.stock ?? 0;
 const productUnit = product => product.role === 'CHILD' ? 'minis' : 'units';
+const sealedUnits = (boxes, unitsPerBox) => BigInt(boxes) * BigInt(unitsPerBox);
 const validQuantity = (value, min = 0, max = MAX_STOCK) => value !== '' &&
   Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
 
@@ -74,13 +75,11 @@ export default function InventoryPage({ view }) {
     const count = Number(value);
     setBusy('office');
     try {
-      if (type === 'stock' || type === 'count') {
-        const stock = { boxes: count, expectedBoxes: boxes };
-        if (type === 'count') {
-          stock.looseMinis = Number(looseValue);
-          stock.expectedLooseMinis = looseMinis;
-        }
-        await backOfficeInventory.setStock(location.id, product.id, stock);
+      if (type === 'stock') {
+        await backOfficeInventory.setStock(location.id, product.id, {
+          boxes: count, expectedBoxes: boxes, looseMinis: Number(looseValue), expectedLooseMinis: looseMinis,
+          expectedUnitsPerBox: product.unitsPerBox,
+        });
         setMessage(`Stock saved for ${product.name} at ${location.name}.`);
       } else if (type === 'box-size') {
         await backOfficeInventory.setBoxSize(product.id, count, product.unitsPerBox);
@@ -158,12 +157,11 @@ export default function InventoryPage({ view }) {
 
       <div ref={tableViewport} className="tablewrap" role="region" aria-label={showBackOffice ? 'Back-office stock table' : 'Kiosk stock table'} tabIndex={0}>
         {showBackOffice ? <table>
-          <thead><tr><th>Product</th><th>SKU</th><th>Units per box</th><th>Sealed boxes</th><th>Loose minis</th><th>Total units</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Product</th><th>SKU</th><th>Units per box</th><th>Sealed boxes</th><th>Loose units</th><th>Total units</th><th>Actions</th></tr></thead>
           <tbody>
             {location && officeProducts.map(product => {
               const { boxes = 0, looseMinis = 0 } = stockAtOffice.get(product.id) ?? {};
               const size = product.unitsPerBox ?? 0;
-              const child = product.role === 'CHILD';
               const unit = productUnit(product);
               return <tr key={product.id}>
                 <td>{product.name}{product.status === 'Inactive' && <small className="inventory-inactive">Inactive</small>}</td>
@@ -174,17 +172,17 @@ export default function InventoryPage({ view }) {
                     disabled={officeDisabled} onClick={() => open('box-size', { product })}>Edit size</button>
                 </div> : '—'}</td>
                 <td>{size > 0 ? <strong>{boxes}</strong> : '—'}</td>
-                <td>{child ? looseMinis.toLocaleString() : '—'}</td>
-                <td>{(BigInt(size) * BigInt(boxes) + BigInt(looseMinis)).toLocaleString()} {unit}</td>
+                <td>{looseMinis.toLocaleString()}</td>
+                <td>{(sealedUnits(boxes, size) + BigInt(looseMinis)).toLocaleString()} {unit}</td>
                 <td><div className="inventory-actions">
                   <button className="plain" disabled={officeDisabled}
-                    onClick={() => open(child ? 'count' : 'stock', { product, boxes, looseMinis })}>{child ? 'Count stock' : 'Edit boxes'}</button>
+                    onClick={() => open('stock', { product, boxes, looseMinis })}>Edit stock</button>
                   {size > 0 && <button className="blue" disabled={officeDisabled || !boxes || product.status === 'Inactive'}
                     onClick={() => open('send', { product, boxes })}>Send to kiosk <ArrowRight /></button>}
                 </div></td>
               </tr>;
             })}
-            {!officeProducts.length && <tr><td colSpan="7" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to start counting stock.' : 'No boxed products or minis are available at this location.'}</td></tr>}
+            {!officeProducts.length && <tr><td colSpan="7" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage stock.' : 'No boxed products or minis are available at this location.'}</td></tr>}
           </tbody>
         </table> : <table>
           <thead><tr><th>Product</th><th>SKU</th><th>Available at kiosk</th><th>Minimum quantity</th><th>Update stock</th><th>Action</th></tr></thead>
@@ -228,8 +226,10 @@ function InventoryDialog({ action, location, busy, onClose, onSave }) {
   const { type, product, boxes, looseMinis = 0 } = action;
   const send = type === 'send';
   const editSize = type === 'box-size';
-  const count = type === 'count';
-  const showBoxes = !count || product.unitsPerBox > 0;
+  const editStock = type === 'stock';
+  const size = product.unitsPerBox ?? 0;
+  const unit = productUnit(product);
+  const showBoxes = !editStock || size > 0;
   const dialog = useRef(null);
   const lastTransfer = useRef(null);
   const [value, setValue] = useState(() => String(send ? 1 : editSize ? product.unitsPerBox : boxes));
@@ -237,12 +237,13 @@ function InventoryDialog({ action, location, busy, onClose, onSave }) {
   const [error, setError] = useState('');
   useEffect(() => { dialog.current.showModal(); }, []);
 
-  const title = count ? 'Count stock' : send ? 'Send boxes to kiosk' : editSize ? 'Edit box size' : 'Edit box stock';
+  const title = send ? 'Send boxes to kiosk' : editSize ? 'Edit box size' : 'Edit stock';
   const boxSizeLabel = product.role === 'CHILD' ? 'Minis per box' : 'Units per box';
   const maximum = send ? Math.min(boxes, Math.floor(MAX_STOCK / product.unitsPerBox)) : editSize ? MAX_UNITS_PER_BOX : MAX_STOCK;
   const minimum = send || editSize ? 1 : 0;
   const canSave = validQuantity(value, minimum, maximum) && (!editSize || Number(value) !== product.unitsPerBox) &&
-    (!count || validQuantity(looseValue));
+    (!editStock || validQuantity(looseValue));
+  const sealed = editStock && validQuantity(value) ? sealedUnits(Number(value), size) : null;
 
   async function submit(event) {
     event.preventDefault();
@@ -266,13 +267,13 @@ function InventoryDialog({ action, location, busy, onClose, onSave }) {
           <input autoFocus type="number" required min={minimum} max={maximum} step="1" value={value} disabled={busy}
             onChange={event => setValue(event.target.value)} />
         </label>}
-        {count && <>
-          <label>Loose minis
+        {editStock && <>
+          {showBoxes && sealed !== null && <p>{Number(value).toLocaleString()} × {size.toLocaleString()} {unit} per box = {sealed.toLocaleString()} {unit} in sealed boxes</p>}
+          <label>Loose units
             <input autoFocus={!showBoxes} type="number" required min="0" max={MAX_STOCK} step="1" value={looseValue} disabled={busy}
               onChange={event => setLooseValue(event.target.value)} />
           </label>
-          <p>{showBoxes ? 'Count minis from opened boxes here. Count unopened boxes in Sealed boxes.' : 'Count the individual minis on hand.'}</p>
-          {canSave && <p><strong>Total: {(BigInt(Number(value)) * BigInt(product.unitsPerBox ?? 0) + BigInt(Number(looseValue))).toLocaleString()} minis</strong></p>}
+          {canSave && <p><strong>Total: {(sealed + BigInt(Number(looseValue))).toLocaleString()} {unit}</strong></p>}
         </>}
         {editSize && <p>This size applies at all locations. It updates the total units in back-office stock and the units added by future transfers.</p>}
         {send && canSave && <p>{(Number(value) * product.unitsPerBox).toLocaleString()} {productUnit(product)} will be added to the kiosk at {location.name}.</p>}
