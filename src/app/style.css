@@ -832,7 +832,6 @@ th .sort { min-height: auto; padding: 0; background: transparent; color: inherit
 .inventory-dialog-fields { display: grid; gap: 14px; padding: 16px 20px; }
 .inventory-dialog-fields label { display: grid; gap: 6px; font-weight: 500; }
 .inventory-dialog-fields p { margin: 0; line-height: 1.45; }
-.inventory-warning { display: grid; justify-items: start; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--gold); color: var(--gold-ink); }
 .actions .coordinate-review-button { padding-inline: 9px; background: var(--gold); color: var(--gold-ink); font-weight: 500; }
 .actions .coordinate-review-button:not(:disabled):hover { background: var(--gold-hover); color: var(--gold-ink); }
 .promoter-coordinate-review { display: grid; gap: 12px; padding: 16px 20px; }
