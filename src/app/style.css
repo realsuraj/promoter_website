@@ -826,12 +826,13 @@ th .sort { min-height: auto; padding: 0; background: transparent; color: inherit
 .product-location-fields legend { font-weight: 500; padding: 0 4px; }
 .product-location-options { display: grid; gap: 8px; max-height: 160px; overflow: auto; margin-top: 10px; }
 .product-details .product-location-options label { flex-direction: row; align-items: center; }
-.inventory-actions { display: flex; gap: 8px; }
+.inventory-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .inventory-box-size { display: flex; align-items: center; gap: 8px; }
 .inventory-dialog { border: 0; padding: 0; color: inherit; width: min(460px,calc(100% - 32px)); }
 .inventory-dialog-fields { display: grid; gap: 14px; padding: 16px 20px; }
 .inventory-dialog-fields label { display: grid; gap: 6px; font-weight: 500; }
 .inventory-dialog-fields p { margin: 0; line-height: 1.45; }
+.inventory-warning { display: grid; justify-items: start; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--gold); color: var(--gold-ink); }
 .actions .coordinate-review-button { padding-inline: 9px; background: var(--gold); color: var(--gold-ink); font-weight: 500; }
 .actions .coordinate-review-button:not(:disabled):hover { background: var(--gold-hover); color: var(--gold-ink); }
 .promoter-coordinate-review { display: grid; gap: 12px; padding: 16px 20px; }
