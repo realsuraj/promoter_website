@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine, Moon, Sun, Images, DatabaseBackup } from 'lucide-react';
+import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine, Moon, Sun, Images, DatabaseBackup, Settings } from 'lucide-react';
 import { login, logout, restoreSession } from '../core/api.js';
 import { modules } from '../features/modules.js';
 import CrudPage from '../shared/CrudPage.jsx';
@@ -12,12 +12,13 @@ import PresencePage from '../features/PresencePage.jsx';
 import PromoterPhotosPage from '../features/PromoterPhotosPage.jsx';
 import EventManagementPage from '../features/EventManagementPage.jsx';
 import BackupPage from '../features/BackupPage.jsx';
+import SettingsPage from '../features/SettingsPage.jsx';
 import useTheme from './useTheme.js';
 
 const icons = { locations: MapPin, sales: ShoppingCart, products: Package, promoters: Users, presence: ScanLine };
 const inventoryViews = { inventory: 'back-office', 'inventory-back-office': 'back-office', 'inventory-kiosk': 'kiosk' };
 const compactSidebarQuery = '(max-width: 760px)';
-const superAdminPages = ['admins', 'events', 'backup'];
+const superAdminPages = ['admins', 'events', 'backup', 'settings'];
 
 function NavLink({ page, value, icon: Icon, children }) {
   const current = page === value;
@@ -180,6 +181,7 @@ export default function App() {
           <NavLink page={page} value="admins" icon={ShieldCheck}>Admins</NavLink>
           <NavLink page={page} value="events" icon={ClipboardList}>Event Management</NavLink>
           <NavLink page={page} value="backup" icon={DatabaseBackup}>Backup</NavLink>
+          <NavLink page={page} value="settings" icon={Settings}>Settings</NavLink>
         </>}
       </nav>
       <footer className="sidebar-footer">
@@ -194,6 +196,7 @@ export default function App() {
       {page === 'dashboard' ? <AnalyticsDashboard revision={revision} /> :
         page === 'admins' ? <AdminsPage /> :
         page === 'backup' ? <BackupPage key={user.id} /> :
+        page === 'settings' ? <SettingsPage key={user.id} /> :
         page === 'events' ? <EventManagementPage onImported={imported} /> :
         page === 'presence' ? <PresencePage /> :
         page === 'promoter-photos' ? <PromoterPhotosPage /> :

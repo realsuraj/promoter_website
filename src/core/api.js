@@ -110,8 +110,18 @@ export function updateProductLocationStocks(product, stocks) {
 }
 
 export function updateProductMinimumStock(product, minimumStock) {
-  return request('/admin/products/' + encodeURIComponent(product.id) + '/minimum-stock', 'PATCH', { minimumStock });
+  return updateProductMinimums(product.id, { minimumStock });
 }
+
+export function updateProductMinimums(productId, quantities) {
+  return request('/admin/products/' + encodeURIComponent(productId) + '/minimum-stock', 'PATCH', quantities);
+}
+
+const notificationPath = '/admin/settings/notifications';
+export const notificationSettings = {
+  get: signal => request(notificationPath, 'GET', undefined, true, { signal }),
+  save: preferences => request(notificationPath, 'PUT', preferences),
+};
 
 const backOfficePath = '/admin/back-office-inventory';
 export const backOfficeInventory = {

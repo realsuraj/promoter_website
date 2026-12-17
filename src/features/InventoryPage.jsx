@@ -198,12 +198,14 @@ export default function InventoryPage({ view }) {
 
       <div ref={tableViewport} className="tablewrap" role="region" aria-label={showBackOffice ? 'Back-office stock table' : 'Kiosk stock table'} tabIndex={0}>
         {showBackOffice ? <table>
-          <thead><tr><th>Product</th><th>SKU</th><th>Units per box</th><th>Sealed boxes</th><th>Loose units</th><th>Total units</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Product</th><th>SKU</th><th>Units per box</th><th>Sealed boxes</th><th>Loose units</th><th>Total units</th><th>Minimum quantity</th><th>Actions</th></tr></thead>
           <tbody>
             {location && officeProducts.map(product => {
               const { boxes = 0, looseMinis = 0 } = stockAtOffice.get(product.id) ?? {};
               const size = product.unitsPerBox ?? 0;
               const unit = productUnit(product);
+              const total = sealedUnits(boxes, size) + BigInt(looseMinis);
+              const minimum = product.backOfficeMinimumStock ?? 0;
               const transferDisabled = officeDisabled || product.status === 'Inactive';
               return <tr key={product.id}>
                 <td>{product.name}{product.status === 'Inactive' && <small className="inventory-inactive">Inactive</small>}</td>
@@ -215,7 +217,10 @@ export default function InventoryPage({ view }) {
                 </div> : '—'}</td>
                 <td>{size > 0 ? <strong>{boxes}</strong> : '—'}</td>
                 <td>{looseMinis.toLocaleString()}</td>
-                <td>{(sealedUnits(boxes, size) + BigInt(looseMinis)).toLocaleString()} {unit}</td>
+                <td>{total.toLocaleString()} {unit}</td>
+                <td>{minimum.toLocaleString()} {unit}
+                  {product.status === 'Active' && minimum > 0 && total <= BigInt(minimum) && <small className="inventory-inactive">Low stock</small>}
+                </td>
                 <td><div className="inventory-actions">
                   <button className="plain" disabled={officeDisabled}
                     onClick={() => open('stock', { product, boxes, looseMinis })}>Edit stock</button>
@@ -224,7 +229,7 @@ export default function InventoryPage({ view }) {
                 </div></td>
               </tr>;
             })}
-            {!officeProducts.length && <tr><td colSpan="7" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage stock.' : 'No boxed products or minis are available at this location.'}</td></tr>}
+            {!officeProducts.length && <tr><td colSpan="8" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage stock.' : 'No boxed products or minis are available at this location.'}</td></tr>}
           </tbody>
         </table> : <table>
           <thead><tr><th>Product</th><th>SKU</th><th>Available at kiosk</th><th>Minimum quantity</th><th>Update stock</th><th>Action</th></tr></thead>
