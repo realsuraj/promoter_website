@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { DatabaseBackup, Download } from 'lucide-react';
+import { DatabaseBackup, Download, Upload } from 'lucide-react';
 import { fullBackup } from '../core/api.js';
 
 export default function BackupPage() {
@@ -60,6 +60,9 @@ export default function BackupPage() {
         <button type="button" className="blue" disabled={preparing || backup === undefined} onClick={createBackup}>
           <DatabaseBackup aria-hidden="true" />{preparing ? 'Preparing backup…' : 'Create full backup'}
         </button>
+        <a className="backup-download" href={fullBackup.updateUrl}>
+          <Upload aria-hidden="true" size={16} /> Update backup
+        </a>
         {!starting && backup?.state === 'READY' && <a className="backup-download" href={fullBackup.downloadUrl(backup.id)} download={backup.filename}>
           <Download aria-hidden="true" size={16} /> Download backup ZIP
         </a>}
