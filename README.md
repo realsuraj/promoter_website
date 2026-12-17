@@ -4,9 +4,9 @@ See the [website deployment guide](deploy/README.md) for this repository’s Git
 
 ## Run
 
-Start the Java service in `../java-backend`, then run `npm install` and `npm run dev`. Vite proxies `/api` to `http://localhost:8080`. `npm run build` creates `dist/`.
+For local development, start the Java API with the [shared local environment](../LOCAL-DEVELOPMENT.md), then run `npm run dev` in this directory. Vite uses the workspace `.env.local` for its port and API proxy. `npm run build` creates `dist/`.
 
-The console uses the Java API. Copy `.env.example` to `.env` to configure its URL. Configure the initial administrator with `ADMIN_USERNAME` and `ADMIN_PASSWORD` in the Java backend environment.
+For a standalone production build, `VITE_API_BASE_URL` sets the API URL. The default `/api/v1` serves the UI and API from the same origin.
 
 Create locations first. Each promoter needs an assigned location and an initial password of at least 12 characters. The employee ID is the login. The promoter list shows the main assignment and contact fields. Open **View** or **Edit** for shift and geofence settings.
 

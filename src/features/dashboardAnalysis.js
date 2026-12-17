@@ -1,5 +1,6 @@
+import { businessDateKey, saleDateKey } from '../core/businessTime.js';
+
 const DAY = 86_400_000;
-const businessDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
 const dayNumber = value => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
   const time = Date.parse(value);
@@ -7,8 +8,10 @@ const dayNumber = value => {
 };
 export const dayDate = day => new Date(day * DAY);
 const dayKey = day => dayDate(day).toISOString().slice(0, 10);
-export const todayKey = () => businessDate.format(new Date());
+export const todayKey = businessDateKey;
 export const offsetDate = (date, days) => dayKey(dayNumber(date) + days);
+export const rangeLength = (from, to) => dayNumber(to) - dayNumber(from) + 1;
+export const MAX_REPORT_DAYS = 366;
 export const UNASSIGNED = '__unassigned__';
 
 const statusOf = row => String(row.status || '').trim().toUpperCase();
@@ -31,59 +34,96 @@ function namedRow(rows, id, name, detail = '') {
 
 export function prepareDashboardSales(sales) {
   return sales.map(sale => {
-    const timestamp = sale.createdAt?.length > 10 ? Date.parse(sale.createdAt) : NaN;
-    const day = dayNumber(Number.isFinite(timestamp) ? businessDate.format(timestamp) : (sale.date || sale.createdAt || ''));
+    const day = dayNumber(saleDateKey(sale));
     const items = Array.isArray(sale.items) ? sale.items : [];
     return {
-      id: sale.id || sale.orderNumber || sale.transactionId,
-      order: sale.orderNumber || sale.transactionId,
-      day, timestamp, items,
+      day, items,
       locationId: salesKiosk(sale),
       promoterId: sale.promoterId || sale.promoter || UNASSIGNED,
       promoter: sale.promoter || 'Unassigned promoter',
       status: statusOf(sale),
-      product: sale.product || items.map(item => item.productName || item.name).filter(Boolean).join(', '),
       units: numeric(sale.quantity ?? items.reduce((sum, item) => sum + numeric(item.quantity), 0)),
       revenue: numeric(sale.amount ?? sale.totalAmount),
     };
   });
 }
 
-export function analyzeSales(sales, { from, to, kiosk, locations, promoters, products }) {
+export function reportBuckets({ from, to, grouping }) {
   const start = dayNumber(from);
   const end = dayNumber(to);
   const length = end - start + 1;
-  if (!Number.isFinite(length) || length < 1) return null;
-
-  const bucketSize = Math.ceil(length / 10);
-  const previousStart = start - length;
-  const buckets = Array.from({ length: Math.ceil(length / bucketSize) }, (_, index) => {
-    const first = start + index * bucketSize;
-    return { first, last: Math.min(first + bucketSize - 1, end), current: totals(), prior: totals() };
+  if (!Number.isFinite(length) || length < 1 || length > MAX_REPORT_DAYS) return [];
+  const size = Number(grouping) || Math.ceil(length / 10);
+  return Array.from({ length: Math.ceil(length / size) }, (_, index) => {
+    const first = start + index * size;
+    return { first, last: Math.min(first + size - 1, end) };
   });
+}
+
+function addProduct(rows, seen, item, products, hasRevenue, saleDay) {
+  const name = item.productName || item.name || item.product || 'Unnamed product';
+  const id = item.productId || item.sku || name;
+  const product = products.get(id);
+  const row = namedRow(rows, id, product?.name || name, product?.sku || item.sku);
+  const units = numeric(item.quantity);
+  row.lastSold = Math.max(row.lastSold ?? saleDay, saleDay);
+  row.units += units;
+  if (hasRevenue) row.revenue += numeric(item.totalAmount ?? item.amount ?? numeric(item.unitPrice ?? item.price) * units);
+  if (!seen.has(row)) row.orders++;
+  seen.add(row);
+  return row;
+}
+
+export function latestProductSaleDate(sales, { before, kiosk, promoterId }) {
+  const cutoff = dayNumber(before);
+  if (!Number.isFinite(cutoff)) return null;
+  let latest = -Infinity;
+  for (const sale of sales) {
+    if (sale.status !== 'CONFIRMED' || !sale.items.length || !Number.isFinite(sale.day) || sale.day >= cutoff) continue;
+    if (!withinKiosk(sale.locationId, kiosk) || (promoterId && sale.promoterId !== promoterId)) continue;
+    latest = Math.max(latest, sale.day);
+  }
+  return Number.isFinite(latest) ? dayKey(latest) : null;
+}
+
+export function analyzeSales(sales, { from, to, kiosk, promoterId, locations, promoters, products, grouping }) {
+  const start = dayNumber(from);
+  const end = dayNumber(to);
+  const length = end - start + 1;
+  const ranges = reportBuckets({ from, to, grouping });
+  if (!ranges.length) return null;
+  const bucketSize = ranges[0].last - start + 1;
+  const buckets = ranges.map(({ first, last }) => ({
+    first, last, previous: false, total: totals(), daily: new Map(),
+  }));
+  const priorBuckets = ranges.map(({ first, last }) => ({
+    first: first - length, last: last - length, previous: true, total: totals(), daily: new Map(),
+  }));
+  const previousStart = start - length;
   const current = totals();
   const prior = totals();
   const kioskRows = new Map();
   const promoterRows = new Map();
   const productRows = new Map();
-  const statuses = new Map();
-  const days = new Map();
-  const recent = [];
+  const variantRows = new Map();
   let undated = 0;
   let missingItems = 0;
   const kioskName = id => id === UNASSIGNED ? 'Unassigned kiosk' : locations.get(id) || id;
 
   for (const sale of sales) {
-    if (!withinKiosk(sale.locationId, kiosk)) continue;
+    if (!withinKiosk(sale.locationId, kiosk) || (promoterId && sale.promoterId !== promoterId)) continue;
     if (!Number.isFinite(sale.day)) { undated++; continue; }
     if (sale.day < previousStart || sale.day > end) continue;
     const selected = sale.day >= start;
-    if (selected) statuses.set(sale.status, (statuses.get(sale.status) || 0) + 1);
     if (sale.status !== 'CONFIRMED') continue;
 
-    const bucket = buckets[Math.floor((sale.day - (selected ? start : previousStart)) / bucketSize)];
+    const index = Math.floor((sale.day - (selected ? start : previousStart)) / bucketSize);
+    const bucket = (selected ? buckets : priorBuckets)[index];
     addSale(selected ? current : prior, sale);
-    addSale(selected ? bucket.current : bucket.prior, sale);
+    addSale(bucket.total, sale);
+    const { daily } = bucket;
+    if (!daily.has(sale.day)) daily.set(sale.day, totals());
+    addSale(daily.get(sale.day), sale);
     const location = kioskName(sale.locationId);
     const kioskRow = namedRow(kioskRows, sale.locationId, location);
     const promoter = promoters.get(sale.promoterId);
@@ -92,59 +132,147 @@ export function analyzeSales(sales, { from, to, kiosk, locations, promoters, pro
     addSale(selected ? promoterRow : promoterRow.prior, sale);
     if (!selected) continue;
 
-    days.set(sale.day, (days.get(sale.day) || 0) + sale.revenue);
-    recent.push({ ...sale, location });
     if (!sale.items.length) missingItems++;
     const seenProducts = new Set();
     for (const item of sale.items) {
-      const name = item.productName || item.name || item.product || 'Unnamed product';
-      const id = item.productId || item.sku || name;
-      const product = products.get(id);
-      const row = namedRow(productRows, id, product?.name || name, product?.sku || item.sku);
-      const units = numeric(item.quantity);
-      row.units += units;
-      row.revenue += numeric(item.totalAmount ?? item.amount ?? numeric(item.unitPrice ?? item.price) * units);
-      if (!seenProducts.has(id)) row.orders++;
-      seenProducts.add(id);
+      const row = addProduct(productRows, seenProducts, item, products, true, sale.day);
+      for (const child of Array.isArray(item.children) ? item.children : []) {
+        row.children ??= new Map();
+        const variant = addProduct(variantRows, seenProducts, child, products, false, sale.day);
+        const inPack = addProduct(row.children, seenProducts, child, products, false, sale.day);
+        variant.parents ??= new Set();
+        variant.parents.add(row.name);
+        inPack.revenue = null;
+        variant.revenue = null;
+      }
     }
   }
 
   const byRevenue = (a, b) => b.revenue - a.revenue || b.orders - a.orders || b.prior.revenue - a.prior.revenue || a.name.localeCompare(b.name);
+  const byUnits = (a, b) => b.units - a.units || byRevenue(a, b);
   return {
     current: { ...current, average: average(current) }, prior: { ...prior, average: average(prior) },
     previousFrom: dayKey(previousStart), previousTo: dayKey(start - 1),
-    buckets, statuses, undated, missingItems,
+    buckets, priorBuckets, undated, missingItems,
     kiosks: [...kioskRows.values()].sort(byRevenue),
     promoters: [...promoterRows.values()].sort(byRevenue),
-    products: [...productRows.values()].sort((a, b) => b.units - a.units || byRevenue(a, b)),
-    recent: recent.sort((a, b) => b.day - a.day || (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 8),
-    peak: [...days.entries()].sort(([dayA, revenueA], [dayB, revenueB]) => revenueB - revenueA || dayB - dayA)[0],
-    sellingDays: days.size, length,
+    products: [...productRows.values()].sort(byUnits).map(row => ({ ...row, children: [...(row.children?.values() || [])].sort(byUnits) })),
+    variants: [...variantRows.values()].sort(byUnits).map(row => ({ ...row, parents: [...row.parents].sort() })),
+    length,
   };
 }
 
 export function analyzeStock(products, kiosk) {
   const rows = [];
+  const balances = [];
   for (const product of products) {
     if (statusOf(product) !== 'ACTIVE') continue;
     const minimum = numeric(product.minimumStock);
     for (const site of product.locationStocks || []) {
       if (!withinKiosk(site.locationId, kiosk) || site.stock == null) continue;
       const stock = numeric(site.stock);
-      if (stock > 0 && stock >= minimum) continue;
-      rows.push({ id: `${product.id}/${site.locationId}`, name: product.name, kiosk: site.locationName, stock, minimum });
+      const row = { id: `${product.id}/${site.locationId}`, productId: product.id, locationId: site.locationId,
+        kiosk: site.locationName, name: product.name, detail: product.sku, stock, minimum };
+      balances.push(row);
+      if (stock === 0 || stock < minimum) rows.push(row);
     }
   }
   rows.sort((a, b) => Number(a.stock > 0) - Number(b.stock > 0) || (b.minimum - b.stock) - (a.minimum - a.stock) || a.name.localeCompare(b.name));
-  return { rows, out: rows.filter(row => row.stock === 0).length };
+  return { rows, balances, out: rows.filter(row => row.stock === 0).length };
 }
 
-export function analyzePresence(rows, promoters, kiosk) {
-  const scoped = rows.filter(row => withinKiosk(row.locationId || UNASSIGNED, kiosk));
+export function analyzePresence(rows, { kiosk, promoterId, ...period }) {
+  const buckets = reportBuckets(period).map(bucket => ({ ...bucket, work: 0, verified: 0, people: new Set(), records: 0 }));
+  if (!buckets.length) return null;
+  const start = buckets[0].first;
+  const size = buckets[0].last - start + 1;
+  const people = new Set();
+  const promoters = new Map();
+  let work = 0;
+  let verified = 0;
+  let belowTarget = 0;
+  let endedShifts = 0;
+  for (const row of rows) {
+    if (!withinKiosk(row.locationId || UNASSIGNED, kiosk) || (promoterId && row.promoterId !== promoterId)) continue;
+    const day = dayNumber(row.date);
+    const bucket = buckets[Math.floor((day - start) / size)];
+    if (!bucket || day > bucket.last) continue;
+    const workMinutes = numeric(row.workMinutes);
+    const verifiedMinutes = numeric(row.recordedMinutes ?? row.verifiedMinutes);
+    bucket.records++;
+    bucket.work += workMinutes;
+    bucket.verified += verifiedMinutes;
+    work += workMinutes;
+    verified += verifiedMinutes;
+    const id = row.promoterId || UNASSIGNED;
+    if (!promoters.has(id)) promoters.set(id, {
+      id, name: row.promoter || 'Unassigned promoter', detail: row.employeeCode,
+      work: 0, verified: 0, activeShifts: 0, endedShifts: 0, belowTarget: 0,
+    });
+    const promoter = promoters.get(id);
+    promoter.work += workMinutes;
+    promoter.verified += verifiedMinutes;
+    if (workMinutes > 0 || verifiedMinutes > 0) {
+      promoter.activeShifts++;
+      if (row.promoterId) {
+        bucket.people.add(id);
+        people.add(id);
+      }
+    }
+    const target = numeric(row.expectedMinutes);
+    if (row.shiftEnded && target > 0) {
+      promoter.endedShifts++;
+      endedShifts++;
+      if (target > verifiedMinutes) {
+        promoter.belowTarget++;
+        belowTarget++;
+      }
+    }
+  }
   return {
-    recorded: new Set(scoped.map(row => row.promoterId)).size,
-    active: promoters?.filter(row => statusOf(row) === 'ACTIVE' && withinKiosk(row.locationId || UNASSIGNED, kiosk)).length,
-    minutes: scoped.reduce((sum, row) => sum + numeric(row.recordedMinutes ?? row.verifiedMinutes), 0),
-    belowTarget: scoped.filter(row => row.shiftEnded && numeric(row.expectedMinutes) > 0 && numeric(row.recordedMinutes ?? row.verifiedMinutes) < numeric(row.expectedMinutes)).length,
+    recorded: people.size, work, verified, belowTarget, endedShifts, promoters: [...promoters.values()],
+    buckets: buckets.map(bucket => ({ ...bucket, people: bucket.people.size })),
   };
+}
+
+export function shareBreakdown(rows, limit = 5) {
+  const ranked = rows.filter(row => Number.isFinite(row.value) && row.value > 0)
+    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+  const total = ranked.reduce((sum, row) => sum + row.value, 0);
+  const remainder = ranked.length > limit + 1 ? ranked.slice(limit) : [];
+  const visible = remainder.length ? [
+    ...ranked.slice(0, limit),
+    { id: null, name: `Other (${remainder.length})`, value: remainder.reduce((sum, row) => sum + row.value, 0), members: remainder },
+  ] : ranked;
+  let offset = 0;
+  const slices = visible.map(row => {
+    const share = row.value / total;
+    const slice = { ...row, share, offset };
+    offset += share;
+    return slice;
+  });
+  return { total, slices };
+}
+
+export function analyzeStockHistory(history, period) {
+  const days = new Map(history.days.map(row => [dayNumber(row.date), row]));
+  let balance = history.opening;
+  return reportBuckets(period).map(bucket => {
+    let open = balance;
+    let low = balance;
+    let high = balance;
+    let firstObserved = null;
+    for (let day = bucket.first; day <= bucket.last; day++) {
+      const row = days.get(day);
+      if (!row) continue;
+      if (open == null) {
+        open = row.first;
+        firstObserved = day;
+      }
+      low = Math.min(low ?? row.low, row.low);
+      high = Math.max(high ?? row.high, row.high);
+      balance = row.close;
+    }
+    return { ...bucket, open, low, high, close: balance, firstObserved };
+  });
 }

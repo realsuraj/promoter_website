@@ -4,6 +4,7 @@ import {
   ChevronDown, ChevronRight, RefreshCw, KeyRound, LockKeyhole, MapPin, Search,
 } from 'lucide-react';
 import { recordReportExport, repository, updateProductLocationStocks } from '../core/api.js';
+import { businessDateKey as today, saleDateKey as recordDate, saleDisplayDate as displayDate, saleTimeKey as recordTime } from '../core/businessTime.js';
 import MasterSelect from './MasterSelect.jsx';
 import useMasterList from './useMasterList.js';
 import ProductPricingFields from '../features/ProductPricingFields.jsx';
@@ -14,10 +15,6 @@ import { ProductTableCell, LinkedParentsDialog } from '../features/ProductTableC
 import { isProductAvailableAt, parentIdsFor, productRole, prepareProductPricing, productPricingValue } from '../features/productPricing.js';
 
 
-const today = () => {
-  const date = new Date();
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-};
 const initialExport = () => ({
   name: 'sales-export',
   rangeType: 'days',
@@ -27,46 +24,7 @@ const initialExport = () => ({
   toTime: '23:59',
 });
 
-function recordDate(record) {
-  if (record.createdAt && String(record.createdAt).length > 10) {
-    const value = new Date(record.createdAt);
-    if (!Number.isNaN(value.getTime())) {
-      return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
-    }
-  }
-  const value = record.createdAt || record.date || '';
-  return String(value).slice(0, 10);
-}
-
-function recordTime(record) {
-  if (record.createdAt && String(record.createdAt).length > 10) {
-    const value = new Date(record.createdAt);
-    if (!Number.isNaN(value.getTime())) {
-      return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
-    }
-    return String(record.createdAt).slice(11, 16);
-  }
-  if (record.time) return String(record.time).slice(0, 5);
-  return '00:00';
-}
-
-function displayDate(record) {
-  const value = record.createdAt && String(record.createdAt).length > 10
-    ? new Date(record.createdAt)
-    : null;
-  return value && !Number.isNaN(value.getTime())
-    ? new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: '2-digit' }).format(value)
-    : recordDate(record);
-}
-
-function displayTime(record) {
-  const value = record.createdAt && String(record.createdAt).length > 10
-    ? new Date(record.createdAt)
-    : null;
-  return value && !Number.isNaN(value.getTime())
-    ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(value)
-    : recordTime(record);
-}
+const displayTime = row => recordTime(row) || '—';
 
 function saleProductSummary(sale) {
   if (!Array.isArray(sale.items) || !sale.items.length) return sale.product || '';
@@ -250,6 +208,10 @@ export default function CrudPage({ config, onExportAccess }) {
     if (config.resource === 'sales' && salesFilters.amountOrder) {
       result.sort((a, b) => (Number(a.amount) - Number(b.amount)) * (salesFilters.amountOrder === 'highest' ? -1 : 1));
       return result;
+    }
+    if (config.resource === 'sales' && (sort?.key === 'date' || sort?.key === 'time')) {
+      const value = sort.key === 'date' ? recordDate : recordTime;
+      return result.sort((a, b) => value(a).localeCompare(value(b)) * sort.dir);
     }
     return sort
       ? result.sort((a, b) =>
@@ -451,9 +413,9 @@ export default function CrudPage({ config, onExportAccess }) {
           return date >= options.fromDay && date <= options.toDay;
         }
         const time = recordTime(row);
-        return options.fromTime <= options.toTime
+        return time && (options.fromTime <= options.toTime
           ? time >= options.fromTime && time <= options.toTime
-          : time >= options.fromTime || time <= options.toTime;
+          : time >= options.fromTime || time <= options.toTime);
       });
     }
     const exportFields = config.resource === 'products' ? [...config.fields, { key: 'id', label: 'Product ID' }, { key: 'parentIds', label: 'Parent IDs' }] : config.fields;
