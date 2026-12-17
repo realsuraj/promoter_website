@@ -4,7 +4,7 @@ See the [website deployment guide](deploy/README.md) for this repository’s Git
 
 ## Run
 
-For local development, start the Java API with the [shared local environment](../LOCAL-DEVELOPMENT.md), then run `npm run dev` in this directory. Vite uses the workspace `.env.local` for its port and API proxy. `npm run build` creates `dist/`.
+The `dev` branch is for local testing and carries no GitHub Actions workflows. Follow the [shared local setup](https://github.com/realsuraj/promoter_backend/blob/dev/LOCAL-DEVELOPMENT.md) to start the Java API, then run `npm run dev` in this directory. Vite uses the workspace `.env.local` for its port and API proxy. `npm run build` creates `dist/`.
 
 For a standalone production build, `VITE_API_BASE_URL` sets the API URL. The default `/api/v1` serves the UI and API from the same origin.
 
