@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Check, Mail, Package, Pencil, Plus, Save, Search, X } from 'lucide-react';
+import { Check, Pencil, Plus, Save, Search, X } from 'lucide-react';
 import { notificationSettings, request, updateProductMinimums } from '../core/api.js';
 import './settings.css';
 
@@ -14,21 +14,39 @@ const providers = [
   { key: 'SERVER_SMTP', label: 'Server SMTP' },
 ];
 const frequencies = [
-  ['dailySales', 'Daily'],
-  ['weeklySales', 'Weekly'],
-  ['monthlySales', 'Monthly'],
+  ['dailySales', 'Daily sales report', 'Every morning at 8:00 a.m. IST.'],
+  ['weeklySales', 'Weekly sales report', 'Mondays at 8:00 a.m. IST.'],
+  ['monthlySales', 'Monthly sales report', 'On the first of each month at 8:00 a.m. IST.'],
 ];
 const formatNumber = new Intl.NumberFormat('en-IN');
 const tracksOffice = product => product.unitsPerBox > 0 || product.role === 'CHILD';
 
-function SectionTitle({ icon: Icon, title, description, children }) {
+function SectionTitle({ title, description, children }) {
   return <header className="settings-section-heading">
-    <div className="settings-section-title">
-      <span className="settings-section-icon"><Icon aria-hidden="true" /></span>
-      <div><h2>{title}</h2><p>{description}</p></div>
-    </div>
+    <div><h2>{title}</h2><p>{description}</p></div>
     {children}
   </header>;
+}
+
+function SettingsRow({ id, label, description, children }) {
+  return <div className="settings-row">
+    <div className="settings-row-label">
+      {id ? <label id={id + '-label'} htmlFor={id}>{label}</label> : <strong>{label}</strong>}
+      {description && <p id={id ? id + '-help' : undefined}>{description}</p>}
+    </div>
+    <div className="settings-row-control">{children}</div>
+  </div>;
+}
+
+function SettingsSwitch({ id, label, description, checked, onChange }) {
+  return <SettingsRow id={id} label={label} description={description}>
+    <label className="settings-toggle">
+      <input id={id} type="checkbox" role="switch" checked={checked} onChange={event => onChange(event.target.checked)}
+        aria-labelledby={id + '-label'} aria-describedby={id + '-help'} />
+      <span className="settings-toggle-track" aria-hidden="true" />
+      <span aria-hidden="true">{checked ? 'On' : 'Off'}</span>
+    </label>
+  </SettingsRow>;
 }
 
 function Status({ message, error }) {
@@ -60,26 +78,26 @@ function SenderSettings({ sender, loadError, onSaved }) {
   }
 
   return <form className="settings-form" onSubmit={save}>
-    <fieldset className="settings-fields" disabled={busy}>
-      <label>Email provider<select value={provider} onChange={event => { setProvider(event.target.value); setPassword(''); setError(''); }}>
-        {providers.map(option => <option value={option.key} key={option.key}>{option.label}</option>)}
-      </select></label>
-      {useServer ? <div className="settings-server-address">
-        <span>Server sender</span><strong>{sender.provider === 'SERVER_SMTP' ? sender.email || 'No address configured' : 'Uses the server’s configured SMTP address'}</strong>
-      </div> : <>
-        <label>Sender email address
-          <input type="email" autoComplete="off" required maxLength={254} value={email}
+    <fieldset className="settings-rows" disabled={busy}>
+      <SettingsRow id="sender-provider" label="Email provider">
+        <select id="sender-provider" value={provider} onChange={event => { setProvider(event.target.value); setPassword(''); setError(''); }}>
+          {providers.map(option => <option value={option.key} key={option.key}>{option.label}</option>)}
+        </select>
+      </SettingsRow>
+      {useServer ? <SettingsRow label="Server sender">
+        <span className="settings-server-address">{sender.provider === 'SERVER_SMTP' ? sender.email || 'No address configured' : 'Uses the server’s configured SMTP address'}</span>
+      </SettingsRow> : <>
+        <SettingsRow id="sender-email" label="Sender email address">
+          <input id="sender-email" type="email" autoComplete="off" required maxLength={254} value={email}
             placeholder={provider === 'GMAIL' ? 'yourname@gmail.com' : 'reports@yourcompany.com'}
             onChange={event => setEmail(event.target.value)} />
-        </label>
-        <label>Google app password
-          <input type="password" autoComplete="new-password" required={needsPassword} maxLength={32} value={password}
+        </SettingsRow>
+        <SettingsRow id="sender-app-password" label="Google app password" description={<>Create an app password after enabling 2-Step Verification.{' '}
+          <a href="https://support.google.com/accounts/answer/185833" target="_blank" rel="noreferrer">Google setup guide</a></>}>
+          <input id="sender-app-password" type="password" autoComplete="new-password" required={needsPassword} maxLength={32} value={password}
             placeholder={needsPassword ? '16-character app password' : 'Enter a new app password to replace it'}
-            onChange={event => setPassword(event.target.value)} />
-        </label>
-        <p className="settings-hint">Generate an app password for this mailbox after enabling 2-Step Verification. Workspace accounts need a policy that allows app passwords.
-          {' '}<a href="https://support.google.com/accounts/answer/185833" target="_blank" rel="noreferrer">Google setup guide</a>
-        </p>
+            onChange={event => setPassword(event.target.value)} aria-describedby="sender-app-password-help" />
+        </SettingsRow>
       </>}
     </fieldset>
     <div className="settings-actions">
@@ -133,40 +151,23 @@ function EmailSettings() {
 
   function retry() { setLoadKey(value => value + 1); }
 
-  return <div className="settings-email-layout">
-    <section className="panel settings-panel" aria-label="Email sender">
-      <SectionTitle icon={Mail} title="Email sender" description="Choose the default From address for reports and alerts.">
-        {sender && <span className={'settings-badge' + (sender.configured ? ' configured' : '')}>{sender.configured ? 'Configured' : 'Setup required'}</span>}
-      </SectionTitle>
-      {sender ? <>
-        <SenderSettings key={sender.revision} sender={sender} loadError={senderError} onSaved={result => {
-          setSender(result); setSenderMessage('Email sender saved.');
-        }} />
-        <Status message={senderMessage} />
-      </> : senderError ? <><Status error={senderError} /><button type="button" className="plain" onClick={retry}>Retry</button></> :
-        <p role="status">Loading sender settings…</p>}
-    </section>
-
-    <section className="panel settings-panel" aria-label="Email notifications">
-      <SectionTitle icon={Bell} title="Email notifications" description="Choose what to send and who should receive it." />
+  return <>
+    <section className="settings-section" aria-label="Email notifications">
+      <SectionTitle title="Email notifications" description="Manage recipients and report schedules." />
       {draft ? <form className="settings-form" onSubmit={save}>
-        <fieldset className="settings-fields settings-recipients" disabled={busy}>
-          <div>
-            <label>Sales report recipient<input type="email" maxLength={254} value={draft.salesEmail} placeholder="sales@example.com"
-              required={frequencies.some(([key]) => draft[key])} onChange={event => edit('salesEmail', event.target.value)} /></label>
-            <div className="settings-frequency" role="group" aria-label="Sales report schedule">
-              {frequencies.map(([key, label]) => <label className="settings-choice" key={key}>
-                <input type="checkbox" checked={draft[key]} onChange={event => edit(key, event.target.checked)} />{label}
-              </label>)}
-            </div>
-            <p className="settings-hint">Reports go out from 8:00 a.m. IST on the selected schedule.</p>
-          </div>
-          <div>
-            <label>Low-stock recipient<input type="email" maxLength={254} value={draft.stockEmail} placeholder="stock@example.com"
-              required={draft.stockAlerts} onChange={event => edit('stockEmail', event.target.value)} /></label>
-            <label className="settings-choice"><input type="checkbox" checked={draft.stockAlerts}
-              onChange={event => edit('stockAlerts', event.target.checked)} />Send low-stock alerts</label>
-          </div>
+        <fieldset className="settings-rows" disabled={busy}>
+          <SettingsRow id="sales-recipients" label="Sales report recipients" description="Separate email addresses with commas.">
+            <input id="sales-recipients" type="email" multiple value={draft.salesEmail} placeholder="sales@example.com, manager@example.com"
+              required={frequencies.some(([key]) => draft[key])} onChange={event => edit('salesEmail', event.target.value)} aria-describedby="sales-recipients-help" />
+          </SettingsRow>
+          {frequencies.map(([key, label, description]) => <SettingsSwitch key={key} id={key} label={label} description={description}
+            checked={draft[key]} onChange={value => edit(key, value)} />)}
+          <SettingsRow id="stock-recipients" label="Low-stock recipients" description="Separate email addresses with commas.">
+            <input id="stock-recipients" type="email" multiple value={draft.stockEmail} placeholder="stock@example.com, operations@example.com"
+              required={draft.stockAlerts} onChange={event => edit('stockEmail', event.target.value)} aria-describedby="stock-recipients-help" />
+          </SettingsRow>
+          <SettingsSwitch id="stock-alerts" label="Low-stock alerts" description="Email recipients when stock reaches a configured minimum."
+            checked={draft.stockAlerts} onChange={value => edit('stockAlerts', value)} />
         </fieldset>
         <div className="settings-actions">
           <button className="blue" disabled={busy || Object.keys(draft).every(key => draft[key] === settings[key])}>
@@ -177,7 +178,19 @@ function EmailSettings() {
       </form> : recipientError ? <><Status error={recipientError} /><button type="button" className="plain" onClick={retry}>Retry</button></> :
         <p role="status">Loading notification preferences…</p>}
     </section>
-  </div>;
+    <section className="settings-section" aria-label="Email sender">
+      <SectionTitle title="Email sender" description="Choose the From address for reports and alerts.">
+        {sender && <span className={'settings-badge' + (sender.configured ? ' configured' : '')}>{sender.configured ? 'Configured' : 'Setup required'}</span>}
+      </SectionTitle>
+      {sender ? <>
+        <SenderSettings key={sender.revision} sender={sender} loadError={senderError} onSaved={result => {
+          setSender(result); setSenderMessage('Email sender saved.');
+        }} />
+        <Status message={senderMessage} />
+      </> : senderError ? <><Status error={senderError} /><button type="button" className="plain" onClick={retry}>Retry</button></> :
+        <p role="status">Loading sender settings…</p>}
+    </section>
+  </>;
 }
 
 function MinimumDialog({ productList, rule, onClose, onSaved }) {
@@ -273,8 +286,8 @@ function MinimumStockSettings() {
     .map(scope => ({ product, scope, quantity: product[scope.key] })));
   const matching = rules.filter(({ product, scope }) => `${product.name} ${product.sku} ${scope.label}`.toLowerCase().includes(term));
 
-  return <section className="panel settings-panel settings-stock" aria-label="Stock minimums">
-    <SectionTitle icon={Package} title="Stock minimums" description="Manage alert thresholds by product and stock area.">
+  return <section className="settings-section settings-stock" aria-label="Stock minimums">
+    <SectionTitle title="Stock minimums" description="Manage alert thresholds by product and stock area.">
       <button type="button" className="blue" disabled={!products?.length} onClick={() => { setMessage(''); setEditor({}); }}>
         <Plus aria-hidden="true" />Add minimum
       </button>
@@ -314,8 +327,10 @@ export default function SettingsPage() {
   return <>
     <div className="pagehead"><div><h1>Settings</h1><p>Manage stock thresholds, email delivery, and report schedules.</p></div></div>
     <div className="settings-page">
-      <MinimumStockSettings />
-      <EmailSettings />
+      <div className="panel settings-surface">
+        <EmailSettings />
+        <MinimumStockSettings />
+      </div>
     </div>
   </>;
 }
