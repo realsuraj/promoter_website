@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine, Moon, Sun, Images } from 'lucide-react';
+import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine, Moon, Sun, Images, DatabaseBackup } from 'lucide-react';
 import { login, logout, restoreSession } from '../core/api.js';
 import { modules } from '../features/modules.js';
 import CrudPage from '../shared/CrudPage.jsx';
@@ -11,11 +11,13 @@ import AdminsPage from '../features/AdminsPage.jsx';
 import PresencePage from '../features/PresencePage.jsx';
 import PromoterPhotosPage from '../features/PromoterPhotosPage.jsx';
 import EventManagementPage from '../features/EventManagementPage.jsx';
+import BackupPage from '../features/BackupPage.jsx';
 import useTheme from './useTheme.js';
 
 const icons = { locations: MapPin, sales: ShoppingCart, products: Package, promoters: Users, presence: ScanLine };
 const inventoryViews = { inventory: 'back-office', 'inventory-back-office': 'back-office', 'inventory-kiosk': 'kiosk' };
 const compactSidebarQuery = '(max-width: 760px)';
+const superAdminPages = ['admins', 'events', 'backup'];
 
 function NavLink({ page, value, icon: Icon, children }) {
   const current = page === value;
@@ -130,7 +132,7 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       const key = location.hash.slice(1);
-      setActive(['admins', 'events', 'promoter-photos'].includes(key) || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
+      setActive(superAdminPages.includes(key) || key === 'promoter-photos' || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
     };
     sync(); window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
   }, []);
@@ -147,7 +149,7 @@ export default function App() {
   const themeSwitch = <ThemeSwitch theme={theme} toggleTheme={toggleTheme} />;
   if (!user) return <Login onLogin={setUser} themeSwitch={themeSwitch} />;
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
-  const page = ['admins', 'events'].includes(active) && !isSuperAdmin ? 'dashboard' : active;
+  const page = superAdminPages.includes(active) && !isSuperAdmin ? 'dashboard' : active;
   const inventoryView = inventoryViews[page];
   const imported = () => setRevision(value => value + 1);
   const sidebarAction = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
@@ -177,6 +179,7 @@ export default function App() {
           <div className="navlabel">Administration</div>
           <NavLink page={page} value="admins" icon={ShieldCheck}>Admins</NavLink>
           <NavLink page={page} value="events" icon={ClipboardList}>Event Management</NavLink>
+          <NavLink page={page} value="backup" icon={DatabaseBackup}>Backup</NavLink>
         </>}
       </nav>
       <footer className="sidebar-footer">
@@ -190,6 +193,7 @@ export default function App() {
       {sessionError && <p className="error" role="alert">{sessionError}</p>}
       {page === 'dashboard' ? <AnalyticsDashboard revision={revision} /> :
         page === 'admins' ? <AdminsPage /> :
+        page === 'backup' ? <BackupPage key={user.id} /> :
         page === 'events' ? <EventManagementPage onImported={imported} /> :
         page === 'presence' ? <PresencePage /> :
         page === 'promoter-photos' ? <PromoterPhotosPage /> :

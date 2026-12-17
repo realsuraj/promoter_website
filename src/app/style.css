@@ -310,6 +310,7 @@ input::file-selector-button {
 
 .toolbar, .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 14px 16px; }
 .toolbar > input { width: 190px; }
+.backup-download { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); }
 .filters { align-items: end; border-top: 1px solid var(--soft-line); background: var(--section-surface); }
 .filters label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 13px; }
 .filters :is(select, input) { min-width: 130px; }

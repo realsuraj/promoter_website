@@ -12,6 +12,7 @@ const resources = {
   ADMIN: 'Admin account', PRODUCT: 'Product', INVENTORY: 'Inventory', LOCATION: 'Location',
   PROMOTER: 'Promoter', CATEGORY: 'Product category', SALES: 'Sales', ATTENDANCE: 'Attendance',
   MOBILE_IMPORT: 'Sales and presence CSV', LOGIN_CSV: 'Promoter login CSV', AUDIT_LOG: 'Event log',
+  BACKUP: 'Full backup',
 };
 const outcomes = { SUCCEEDED: 'Succeeded', FAILED: 'Failed' };
 const actorRoles = { SUPER_ADMIN: 'Super admin', ADMIN: 'Admin', PROMOTER: 'Promoter' };

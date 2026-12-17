@@ -99,6 +99,12 @@ export function recordReportExport(resource, filename, rows, filters) {
   return request('/admin/report-exports', 'POST', { resource, filename, rows, filters });
 }
 
+export const fullBackup = {
+  status: signal => request('/admin/backup', 'GET', undefined, true, { signal }),
+  start: () => request('/admin/backup', 'POST', {}),
+  downloadUrl: id => `${base}/auth/admin/backup-download/${encodeURIComponent(id)}`,
+};
+
 export function updateProductLocationStocks(product, stocks) {
   return request('/admin/products/' + encodeURIComponent(product.id) + '/stock', 'PATCH', { stocks });
 }
