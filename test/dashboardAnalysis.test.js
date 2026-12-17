@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { saleDateKey, saleTimeKey } from '../src/core/businessTime.js';
-import { analyzePresence, analyzeSales, analyzeStockHistory, prepareDashboardSales, shareBreakdown } from '../src/features/dashboardAnalysis.js';
+import { analyzePresence, analyzeSales, analyzeStockHistory, dayDate, latestProductSaleDate, offsetDate, prepareDashboardSales, rangeLength, shareBreakdown } from '../src/features/dashboardAnalysis.js';
 
 const period = { from: '2026-12-17', to: '2026-12-18', grouping: '1' };
 const maps = { locations: new Map(), promoters: new Map(), products: new Map() };
@@ -23,8 +23,60 @@ test('Sales and dashboard put the same UTC timestamp on the IST side of midnight
   const stats = analyzeSales(prepareDashboardSales([before, after]), { ...period, ...maps });
   assert.equal(stats.current.orders, 1);
   assert.equal(stats.prior.orders, 1);
-  assert.equal(stats.recent[0].time, '00:00');
-  assert.equal(stats.recent[0].id, 'after');
+  assert.equal(stats.current.revenue, after.amount);
+  assert.equal(stats.current.units, after.items[0].quantity);
+  assert.equal(stats.variants[0].units, 3);
+});
+
+test('a sale retains its IST date across the 90-, 30- and 7-day trend presets', () => {
+  const day = value => dayDate(value).toISOString().slice(0, 10);
+  for (const [from, expectedFirst, expectedLast] of [
+    ['2026-09-19', '2026-12-09', '2026-12-17'],
+    ['2026-11-18', '2026-12-15', '2026-12-17'],
+    ['2026-12-11', '2026-12-16', '2026-12-16'],
+  ]) {
+    const to = '2026-12-17';
+    const priorOffset = -rangeLength(from, to);
+    const priorDate = offsetDate('2026-12-16', priorOffset);
+    const rows = prepareDashboardSales([
+      { ...sale('current', '2026-12-15T18:30:00Z', [pack('box', 1)]), amount: 817 },
+      sale('prior', priorDate + 'T04:00:00Z', [pack('box', 1)]),
+    ]);
+    const stats = analyzeSales(rows, { ...maps, from, to, grouping: 'auto' });
+    const bucket = stats.buckets.find(item => item.total.orders);
+    const priorBucket = stats.priorBuckets.find(item => item.total.orders);
+    assert.deepEqual([day(bucket.first), day(bucket.last)], [expectedFirst, expectedLast]);
+    assert.deepEqual([day(priorBucket.first), day(priorBucket.last)],
+      [offsetDate(expectedFirst, priorOffset), offsetDate(expectedLast, priorOffset)]);
+    assert.deepEqual([...bucket.daily].map(([key, value]) => [day(key), value.revenue]), [['2026-12-16', 817]]);
+    assert.deepEqual([...priorBucket.daily].map(([key, value]) => [day(key), value.revenue]), [[priorDate, 100]]);
+  }
+});
+
+test('today and yesterday have separate calendar dates and totals in the trend', () => {
+  const day = value => dayDate(value).toISOString().slice(0, 10);
+  const yesterday = { ...sale('yesterday', '2026-12-15T18:30:00Z', [pack('box', 1)]), amount: 817 };
+  const stats = analyzeSales(prepareDashboardSales([yesterday]), {
+    ...maps, from: '2026-12-17', to: '2026-12-17', grouping: 'auto',
+  });
+  assert.deepEqual([...stats.priorBuckets, ...stats.buckets].map(bucket => [day(bucket.first), day(bucket.last), bucket.total.revenue, bucket.previous]), [
+    ['2026-12-16', '2026-12-16', 817, true],
+    ['2026-12-17', '2026-12-17', 0, false],
+  ]);
+});
+
+test('location sales rank current confirmed revenue above prior-only and non-confirmed sales', () => {
+  const rows = [
+    sale('confirmed', '2026-12-17T04:00:00Z', [pack('box', 1)]),
+    { ...sale('higher', '2026-12-18T04:00:00Z', [pack('box', 1)]), locationId: 'higher', amount: 200 },
+    { ...sale('prior', '2026-12-16T04:00:00Z', [pack('box', 1)]), locationId: 'prior-only', amount: 300 },
+    { ...sale('review', '2026-12-18T04:00:00Z', [pack('box', 1)]), locationId: 'review', amount: 400, status: 'REQUIRES_REVIEW' },
+    { ...sale('old', '2026-12-14T04:00:00Z', [pack('box', 1)]), locationId: 'too-early' },
+  ];
+  const stats = analyzeSales(prepareDashboardSales(rows), { ...period, ...maps });
+  assert.deepEqual(stats.kiosks.map(row => [row.id, row.revenue, row.prior.revenue]), [
+    ['higher', 200, 0], ['k', 100, 0], ['prior-only', 0, 300],
+  ]);
 });
 
 test('child pieces across packs count once per order without changing sold units or revenue', () => {
@@ -36,6 +88,25 @@ test('child pieces across packs count once per order without changing sold units
   assert.deepEqual([stats.current.units, stats.current.revenue], [3, 300]);
   assert.deepEqual(stats.variants.map(row => [row.units, row.orders, row.revenue, row.parents]), [[9, 1, null, ['box', 'carton']]]);
   assert.deepEqual(stats.products[0].children.map(row => [row.units, row.orders]), [[6, 1]]);
+});
+
+test('latest product fallback uses the latest earlier confirmed sale with items in the same kiosk and promoter scope', () => {
+  const rows = prepareDashboardSales([
+    sale('latest', '2026-12-15T18:30:00Z', [pack('box', 1)]),
+    sale('older', '2026-12-15T04:00:00Z', [pack('box', 1)]),
+    sale('after-cutoff', '2026-12-17T04:00:00Z', [pack('box', 1)]),
+    sale('no-items', '2026-12-16T13:00:00Z', []),
+    { ...sale('other-kiosk', '2026-12-16T13:00:00Z', [pack('box', 1)]), locationId: 'other' },
+    { ...sale('other-promoter', '2026-12-16T13:00:00Z', [pack('box', 1)]), promoterId: 'other' },
+    { ...sale('review', '2026-12-16T13:00:00Z', [pack('box', 1)]), status: 'REQUIRES_REVIEW' },
+  ]);
+  const scope = { kiosk: 'k', promoterId: 'p' };
+  assert.equal(latestProductSaleDate(rows, { ...scope, before: '2026-12-17' }), '2026-12-16');
+  assert.equal(latestProductSaleDate(rows, { ...scope, before: '2026-12-16' }), '2026-12-15');
+  assert.equal(latestProductSaleDate(rows, { ...scope, before: '2026-12-15' }), null);
+  const stats = analyzeSales(rows, { ...maps, ...scope, from: '2026-12-15', to: '2026-12-16', grouping: '1' });
+  assert.equal(dayDate(stats.products[0].lastSold).toISOString().slice(0, 10), '2026-12-16');
+  assert.equal(stats.variants[0].lastSold, stats.products[0].lastSold);
 });
 
 test('attendance aggregates only selected shift dates and distinguishes work from verified time', () => {

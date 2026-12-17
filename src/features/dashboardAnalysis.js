@@ -1,4 +1,4 @@
-import { businessDateKey, saleDateKey, saleTimeKey, saleTimestamp } from '../core/businessTime.js';
+import { businessDateKey, saleDateKey } from '../core/businessTime.js';
 
 const DAY = 86_400_000;
 const dayNumber = value => {
@@ -34,18 +34,14 @@ function namedRow(rows, id, name, detail = '') {
 
 export function prepareDashboardSales(sales) {
   return sales.map(sale => {
-    const timestamp = saleTimestamp(sale);
-    const day = dayNumber(saleDateKey(sale, timestamp));
+    const day = dayNumber(saleDateKey(sale));
     const items = Array.isArray(sale.items) ? sale.items : [];
     return {
-      id: sale.id || sale.orderNumber || sale.transactionId,
-      order: sale.orderNumber || sale.transactionId,
-      day, timestamp, time: saleTimeKey(sale, timestamp), items,
+      day, items,
       locationId: salesKiosk(sale),
       promoterId: sale.promoterId || sale.promoter || UNASSIGNED,
       promoter: sale.promoter || 'Unassigned promoter',
       status: statusOf(sale),
-      product: sale.product || items.map(item => item.productName || item.name).filter(Boolean).join(', '),
       units: numeric(sale.quantity ?? items.reduce((sum, item) => sum + numeric(item.quantity), 0)),
       revenue: numeric(sale.amount ?? sale.totalAmount),
     };
@@ -64,12 +60,13 @@ export function reportBuckets({ from, to, grouping }) {
   });
 }
 
-function addProduct(rows, seen, item, products, hasRevenue) {
+function addProduct(rows, seen, item, products, hasRevenue, saleDay) {
   const name = item.productName || item.name || item.product || 'Unnamed product';
   const id = item.productId || item.sku || name;
   const product = products.get(id);
   const row = namedRow(rows, id, product?.name || name, product?.sku || item.sku);
   const units = numeric(item.quantity);
+  row.lastSold = Math.max(row.lastSold ?? saleDay, saleDay);
   row.units += units;
   if (hasRevenue) row.revenue += numeric(item.totalAmount ?? item.amount ?? numeric(item.unitPrice ?? item.price) * units);
   if (!seen.has(row)) row.orders++;
@@ -77,13 +74,31 @@ function addProduct(rows, seen, item, products, hasRevenue) {
   return row;
 }
 
+export function latestProductSaleDate(sales, { before, kiosk, promoterId }) {
+  const cutoff = dayNumber(before);
+  if (!Number.isFinite(cutoff)) return null;
+  let latest = -Infinity;
+  for (const sale of sales) {
+    if (sale.status !== 'CONFIRMED' || !sale.items.length || !Number.isFinite(sale.day) || sale.day >= cutoff) continue;
+    if (!withinKiosk(sale.locationId, kiosk) || (promoterId && sale.promoterId !== promoterId)) continue;
+    latest = Math.max(latest, sale.day);
+  }
+  return Number.isFinite(latest) ? dayKey(latest) : null;
+}
+
 export function analyzeSales(sales, { from, to, kiosk, promoterId, locations, promoters, products, grouping }) {
   const start = dayNumber(from);
   const end = dayNumber(to);
   const length = end - start + 1;
-  const buckets = reportBuckets({ from, to, grouping }).map(bucket => ({ ...bucket, current: totals(), prior: totals() }));
-  if (!buckets.length) return null;
-  const bucketSize = buckets[0].last - start + 1;
+  const ranges = reportBuckets({ from, to, grouping });
+  if (!ranges.length) return null;
+  const bucketSize = ranges[0].last - start + 1;
+  const buckets = ranges.map(({ first, last }) => ({
+    first, last, previous: false, total: totals(), daily: new Map(),
+  }));
+  const priorBuckets = ranges.map(({ first, last }) => ({
+    first: first - length, last: last - length, previous: true, total: totals(), daily: new Map(),
+  }));
   const previousStart = start - length;
   const current = totals();
   const prior = totals();
@@ -91,9 +106,6 @@ export function analyzeSales(sales, { from, to, kiosk, promoterId, locations, pr
   const promoterRows = new Map();
   const productRows = new Map();
   const variantRows = new Map();
-  const statuses = new Map();
-  const days = new Map();
-  const recent = [];
   let undated = 0;
   let missingItems = 0;
   const kioskName = id => id === UNASSIGNED ? 'Unassigned kiosk' : locations.get(id) || id;
@@ -103,12 +115,15 @@ export function analyzeSales(sales, { from, to, kiosk, promoterId, locations, pr
     if (!Number.isFinite(sale.day)) { undated++; continue; }
     if (sale.day < previousStart || sale.day > end) continue;
     const selected = sale.day >= start;
-    if (selected) statuses.set(sale.status, (statuses.get(sale.status) || 0) + 1);
     if (sale.status !== 'CONFIRMED') continue;
 
-    const bucket = buckets[Math.floor((sale.day - (selected ? start : previousStart)) / bucketSize)];
+    const index = Math.floor((sale.day - (selected ? start : previousStart)) / bucketSize);
+    const bucket = (selected ? buckets : priorBuckets)[index];
     addSale(selected ? current : prior, sale);
-    addSale(selected ? bucket.current : bucket.prior, sale);
+    addSale(bucket.total, sale);
+    const { daily } = bucket;
+    if (!daily.has(sale.day)) daily.set(sale.day, totals());
+    addSale(daily.get(sale.day), sale);
     const location = kioskName(sale.locationId);
     const kioskRow = namedRow(kioskRows, sale.locationId, location);
     const promoter = promoters.get(sale.promoterId);
@@ -117,16 +132,14 @@ export function analyzeSales(sales, { from, to, kiosk, promoterId, locations, pr
     addSale(selected ? promoterRow : promoterRow.prior, sale);
     if (!selected) continue;
 
-    days.set(sale.day, (days.get(sale.day) || 0) + sale.revenue);
-    recent.push({ ...sale, location, promoter: promoterRow.name });
     if (!sale.items.length) missingItems++;
     const seenProducts = new Set();
     for (const item of sale.items) {
-      const row = addProduct(productRows, seenProducts, item, products, true);
+      const row = addProduct(productRows, seenProducts, item, products, true, sale.day);
       for (const child of Array.isArray(item.children) ? item.children : []) {
         row.children ??= new Map();
-        const variant = addProduct(variantRows, seenProducts, child, products, false);
-        const inPack = addProduct(row.children, seenProducts, child, products, false);
+        const variant = addProduct(variantRows, seenProducts, child, products, false, sale.day);
+        const inPack = addProduct(row.children, seenProducts, child, products, false, sale.day);
         variant.parents ??= new Set();
         variant.parents.add(row.name);
         inPack.revenue = null;
@@ -140,14 +153,12 @@ export function analyzeSales(sales, { from, to, kiosk, promoterId, locations, pr
   return {
     current: { ...current, average: average(current) }, prior: { ...prior, average: average(prior) },
     previousFrom: dayKey(previousStart), previousTo: dayKey(start - 1),
-    buckets, statuses, undated, missingItems,
+    buckets, priorBuckets, undated, missingItems,
     kiosks: [...kioskRows.values()].sort(byRevenue),
     promoters: [...promoterRows.values()].sort(byRevenue),
     products: [...productRows.values()].sort(byUnits).map(row => ({ ...row, children: [...(row.children?.values() || [])].sort(byUnits) })),
     variants: [...variantRows.values()].sort(byUnits).map(row => ({ ...row, parents: [...row.parents].sort() })),
-    recent: recent.sort((a, b) => b.day - a.day || b.time.localeCompare(a.time) || (b.timestamp || 0) - (a.timestamp || 0)),
-    peak: [...days.entries()].sort(([dayA, revenueA], [dayB, revenueB]) => revenueB - revenueA || dayB - dayA)[0],
-    sellingDays: days.size, length,
+    length,
   };
 }
 
