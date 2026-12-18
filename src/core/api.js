@@ -110,6 +110,10 @@ export function updateProductLocationStocks(product, stocks) {
   return request('/admin/products/' + encodeURIComponent(product.id) + '/stock', 'PATCH', { stocks });
 }
 
+export function recordProductPhysicalCount(product, count) {
+  return request('/admin/products/' + encodeURIComponent(product.id) + '/physical-count', 'POST', count);
+}
+
 export function updateProductMinimumStock(product, minimumStock) {
   return updateProductMinimums(product.id, { minimumStock });
 }

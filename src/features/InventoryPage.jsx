@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw, Save, X } from 'lucide-react';
-import { backOfficeInventory, repository, request, updateProductLocationStocks, updateProductMinimumStock } from '../core/api.js';
+import { backOfficeInventory, repository, request, recordProductPhysicalCount, updateProductLocationStocks, updateProductMinimumStock } from '../core/api.js';
 import { isProductAvailableAt, MAX_UNITS_PER_BOX } from './productPricing.js';
 
 const MAX_STOCK = 2147483647;
@@ -137,8 +137,15 @@ export default function InventoryPage({ view }) {
     }
   }
 
-  async function saveKiosk(product, minimum = false) {
-    const value = (minimum ? minimumDrafts : stockDrafts)[product.id];
+  async function saveKiosk(product, minimum = false, physical = false) {
+    let value = (minimum ? minimumDrafts : stockDrafts)[product.id];
+    if (physical) {
+      const stock = kioskStock(product, location.id);
+      const draft = value || { stock, expectedStock: stock };
+      const submissionId = draft.submissionId || requestId().replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5');
+      value = { ...draft, submissionId };
+      setStockDrafts(current => ({ ...current, [product.id]: value }));
+    }
     if (!validQuantity(minimum ? value : value?.stock)) {
       setError('Quantity must be a whole number from 0 to 2,147,483,647.');
       return;
@@ -148,6 +155,7 @@ export default function InventoryPage({ view }) {
     setMessage('');
     try {
       const saved = minimum ? await updateProductMinimumStock(product, Number(value)) :
+        physical ? await recordProductPhysicalCount(product, { locationId: location.id, quantity: Number(value.stock), expectedStock: value.expectedStock, submissionId: value.submissionId }) :
         await updateProductLocationStocks(product, [{ locationId: location.id, stock: Number(value.stock), expectedStock: value.expectedStock }]);
       setProducts(rows => rows.map(row => row.id === saved.id ? saved : row));
       const clearDraft = minimum ? setMinimumDrafts : setStockDrafts;
@@ -156,7 +164,7 @@ export default function InventoryPage({ view }) {
         delete next[product.id];
         return next;
       });
-      setMessage(minimum ? `Minimum quantity saved for ${product.name}.` : `Stock saved for ${product.name} at ${location.name}.`);
+      setMessage(minimum ? `Minimum quantity saved for ${product.name}.` : physical ? `Physical count recorded for ${product.name} at ${location.name}.` : `Stock saved for ${product.name} at ${location.name}.`);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -232,7 +240,7 @@ export default function InventoryPage({ view }) {
             {!officeProducts.length && <tr><td colSpan="8" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage stock.' : 'No boxed products or minis are available at this location.'}</td></tr>}
           </tbody>
         </table> : <table>
-          <thead><tr><th>Product</th><th>SKU</th><th>Available at kiosk</th><th>Minimum quantity</th><th>Update stock</th><th>Action</th></tr></thead>
+          <thead><tr><th>Product</th><th>SKU</th><th>Available at kiosk</th><th>Minimum quantity</th><th>Stock / physical count</th><th>Actions</th></tr></thead>
           <tbody>
             {location && locationProducts.map(product => {
               const stock = kioskStock(product, location.id);
@@ -254,8 +262,9 @@ export default function InventoryPage({ view }) {
                     const value = event.target.value;
                     setStockDrafts(current => ({ ...current, [product.id]: { stock: value, expectedStock: current[product.id]?.expectedStock ?? stock } }));
                   }} /></td>
-                <td><button className="blue" disabled={kioskDisabled || !validQuantity(draft) || Number(draft) === stock}
-                  onClick={() => void saveKiosk(product)}><Save />{busy === `kiosk-${product.id}` ? 'Saving…' : 'Save stock'}</button></td>
+                <td><div className="inventory-actions"><button className="blue" disabled={kioskDisabled || !validQuantity(draft) || Number(draft) === stock}
+                  onClick={() => void saveKiosk(product)}><Save />{busy === `kiosk-${product.id}` ? 'Saving…' : 'Save stock'}</button>
+                  <button className="plain" disabled={kioskDisabled || !validQuantity(draft)} onClick={() => void saveKiosk(product, false, true)}>Record physical count</button></div></td>
               </tr>;
             })}
             {!locationProducts.length && <tr><td colSpan="6" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage kiosk inventory.' : 'No products are available at this location.'}</td></tr>}
