@@ -18,11 +18,15 @@ test('daily reconciliation renders before the inventory snapshot and report load
     globalThis.BroadcastChannel = undefined;
     const { default: DailyStockReconciliation } = await server.ssrLoadModule('/src/features/DailyStockReconciliation.jsx');
     assert.match(renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [], revision: 0 })), /Select a kiosk and valid date/);
-    assert.match(renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [{ id: 'kiosk', name: 'Kiosk A' }], revision: 1 })), /Loading reconciliation/);
+    const initial = renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [{ id: 'kiosk', name: 'Kiosk A' }], revision: 1 }));
+    assert.match(initial, /Loading reconciliation/);
+    assert.match(initial, /From \(IST\)/);
+    assert.match(initial, /To \(IST\)/);
+    assert.match(initial, /Last 30 days/);
     const { default: InventoryManagementPage } = await server.ssrLoadModule('/src/features/InventoryManagementPage.jsx');
     const managerDashboard = renderToStaticMarkup(React.createElement(InventoryManagementPage, { managerView: true }));
     assert.match(managerDashboard, /Inventory Manager Dashboard/);
-    assert.match(managerDashboard, /Daily stock reconciliation/);
+    assert.match(managerDashboard, /Stock reconciliation/);
     assert.doesNotMatch(managerDashboard, /Inventory activity by account|Inventory change ledger/);
     const { default: PromoterManagerDashboard } = await server.ssrLoadModule('/src/features/PromoterManagerDashboard.jsx');
     const promoterDashboard = renderToStaticMarkup(React.createElement(PromoterManagerDashboard));
