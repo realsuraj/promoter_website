@@ -15,7 +15,7 @@ const resources = {
   BACKUP: 'Full backup', SETTINGS: 'Settings',
 };
 const outcomes = { SUCCEEDED: 'Succeeded', FAILED: 'Failed' };
-const actorRoles = { SUPER_ADMIN: 'Super admin', ADMIN: 'Admin', PROMOTER: 'Promoter' };
+const actorRoles = { SUPER_ADMIN: 'Super admin', ADMIN: 'Admin', PROMOTER_MANAGER: 'Promoter manager', INVENTORY_MANAGER: 'Inventory manager', PROMOTER: 'Promoter' };
 const fieldLabels = {
   sku: 'SKU', imageUrl: 'Image URL', fileCount: 'Files uploaded', sizeBytes: 'File size in bytes',
   rows: 'CSV rows', changedRecords: 'Changed records', additionalChangedRecords: 'Additional changed records',
