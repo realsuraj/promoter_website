@@ -2,6 +2,7 @@
 import { ArrowDownUp, ChevronLeft, ChevronRight, RefreshCw, Warehouse, AlertTriangle, Users } from 'lucide-react';
 import { repository, request } from '../core/api.js';
 import { analyzeStock, offsetDate, rangeLength, todayKey } from './dashboardAnalysis.js';
+import DailyStockReconciliation from './DailyStockReconciliation.jsx';
 import { StockTimeline } from './DashboardCharts.jsx';
 import './analytics-dashboard.css';
 import './inventory-management.css';
@@ -50,6 +51,7 @@ function eventType(event) {
   const details = event.payload?.details || {};
   if (details.unitsSent != null) return 'Transfer to kiosk';
   if (details.balance && event.actorRole === 'PROMOTER') return 'Promoter count';
+  if (details.source === 'Admin physical count') return 'Physical count';
   if (event.resource === 'INVENTORY') return 'Inventory update';
   return `${event.resource === 'CATEGORY' ? 'Category' : 'Product'} ${event.action.toLowerCase()}`;
 }
@@ -152,6 +154,7 @@ export default function InventoryManagementPage() {
       <Card title="Manager activity" icon={Users} tint="lilac" value={activity ? number(sum(managerRows, 'changes')) : '—'} note={activity ? `${number(sum(managerRows, 'previousChanges'))} changes in previous period` : 'Selected period'} />
       <Card title="Manager transfers" icon={ArrowDownUp} tint="sky" value={activity ? number(sum(managerRows, 'transfers')) : '—'} note={activity ? `${number(sum(managerRows, 'unitsSent'))} units sent, ${number(sum(managerRows, 'previousTransfers'))} prior transfers` : 'Selected period'} />
     </div>
+    <DailyStockReconciliation locations={snapshot?.locations || []} revision={revision} />
     <section className="panel dashboard-panel inventory-review-section">
       <header className="dashboard-panel-heading"><div><h2>Current stock comparison</h2><p>Compare each active SKU across locations. Quantities and configured minimums are live balances.</p></div></header>
       <div className="dashboard-filter-fields inventory-review-tools">
