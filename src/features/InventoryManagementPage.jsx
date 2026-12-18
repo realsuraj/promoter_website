@@ -56,7 +56,7 @@ function eventType(event) {
   return `${event.resource === 'CATEGORY' ? 'Category' : 'Product'} ${event.action.toLowerCase()}`;
 }
 
-export default function InventoryManagementPage() {
+export default function InventoryManagementPage({ managerView = false }) {
   const today = todayKey();
   const [period, setPeriod] = useState({ from: offsetDate(today, -6), to: today });
   const [draft, setDraft] = useState(period);
@@ -82,22 +82,25 @@ export default function InventoryManagementPage() {
   useEffect(() => {
     let current = true;
     setSnapshot(null); setSnapshotError('');
-    Promise.all([request('/admin/inventory-management/snapshot'), repository('admins').list()])
+    Promise.all([request(managerView ? '/admin/inventory-dashboard/snapshot' : '/admin/inventory-management/snapshot'),
+      managerView ? Promise.resolve([]) : repository('admins').list()])
       .then(([balances, admins]) => { if (current) setSnapshot({ ...balances, admins }); })
       .catch(error => { if (current) setSnapshotError(error.message); });
     return () => { current = false; };
-  }, [revision]);
+  }, [revision, managerView]);
 
   useEffect(() => {
+    if (managerView) return;
     const controller = new AbortController();
     setActivity(null); setActivityError('');
     request('/admin/inventory-management/activity?' + new URLSearchParams(period), 'GET', undefined, true, { signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) setActivity(data); })
       .catch(error => { if (!controller.signal.aborted) setActivityError(error.message); });
     return () => controller.abort();
-  }, [period, revision]);
+  }, [period, revision, managerView]);
 
   useEffect(() => {
+    if (managerView) return;
     const controller = new AbortController();
     setEvents(null); setEventsError('');
     const params = new URLSearchParams(period);
@@ -108,7 +111,7 @@ export default function InventoryManagementPage() {
       .then(data => { if (!controller.signal.aborted) setEvents(data); })
       .catch(error => { if (!controller.signal.aborted) setEventsError(error.message); });
     return () => controller.abort();
-  }, [period, actorId, eventProduct, before, revision]);
+  }, [period, actorId, eventProduct, before, revision, managerView]);
 
   const products = snapshot?.products || [];
   const rows = useMemo(() => snapshot ? stockRows(snapshot.products, snapshot.office.stocks) : [], [snapshot]);
@@ -139,10 +142,10 @@ export default function InventoryManagementPage() {
   const previousTo = offsetDate(period.from, -1);
   const loading = !snapshot && !snapshotError;
   return <div className="analysis-dashboard inventory-review">
-    <div className="pagehead dashboard-pagehead"><div><h1>Inventory Management</h1><p>Stock tracking, comparisons and inventory manager activity</p></div><button className="plain" onClick={refresh}><RefreshCw />Refresh</button></div>
+    <div className="pagehead dashboard-pagehead"><div><h1>{managerView ? 'Inventory Manager Dashboard' : 'Inventory Management'}</h1><p>{managerView ? 'Monitor kiosk and back-office stock, reconciliation and low stock alerts.' : 'Stock tracking, comparisons and inventory manager activity'}</p></div><button className="plain" onClick={refresh}><RefreshCw />Refresh</button></div>
     <section className="panel dashboard-filters"><form className="dashboard-filter-fields" onSubmit={applyPeriod}>
-      <label>Activity from (IST)<input type="date" required value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label>
-      <label>Activity to (IST)<input type="date" required value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} /></label>
+      <label>{managerView ? 'Stock trend from (IST)' : 'Activity from (IST)'}<input type="date" required value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label>
+      <label>{managerView ? 'Stock trend to (IST)' : 'Activity to (IST)'}<input type="date" required value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} /></label>
       <button className="blue" disabled={!valid}>Apply period</button>
       {!valid && <span className="error">Choose 1–92 days.</span>}
     </form></section>
@@ -151,10 +154,16 @@ export default function InventoryManagementPage() {
     <div className="dashboard-kpis">
       <Card title="Kiosk stock alerts" icon={AlertTriangle} tint="gold" value={snapshot ? number(rows.filter(row => row.kioskLow).length) : '—'} note="Current active product/location balances" />
       <Card title="Back-office alerts" icon={Warehouse} value={snapshot ? number(rows.filter(row => row.officeLow).length) : '—'} note="Currently at or below minimum" />
-      <Card title="Manager activity" icon={Users} tint="lilac" value={activity ? number(sum(managerRows, 'changes')) : '—'} note={activity ? `${number(sum(managerRows, 'previousChanges'))} changes in previous period` : 'Selected period'} />
-      <Card title="Manager transfers" icon={ArrowDownUp} tint="sky" value={activity ? number(sum(managerRows, 'transfers')) : '—'} note={activity ? `${number(sum(managerRows, 'unitsSent'))} units sent, ${number(sum(managerRows, 'previousTransfers'))} prior transfers` : 'Selected period'} />
+      {managerView ? <>
+        <Card title="Combined stock alerts" icon={AlertTriangle} tint="lilac" value={snapshot ? number(rows.filter(row => row.totalLow).length) : '—'} note="Kiosk plus back-office minimum" />
+        <Card title="Active products" icon={Warehouse} tint="sky" value={snapshot ? number(products.filter(product => product.status === 'Active').length) : '—'} note={snapshot ? number(snapshot.locations.length) + ' locations' : 'Current catalog'} />
+      </> : <><Card title="Manager activity" icon={Users} tint="lilac" value={activity ? number(sum(managerRows, 'changes')) : '—'} note={activity ? `${number(sum(managerRows, 'previousChanges'))} changes in previous period` : 'Selected period'} />
+      <Card title="Manager transfers" icon={ArrowDownUp} tint="sky" value={activity ? number(sum(managerRows, 'transfers')) : '—'} note={activity ? `${number(sum(managerRows, 'unitsSent'))} units sent, ${number(sum(managerRows, 'previousTransfers'))} prior transfers` : 'Selected period'} /></>}
     </div>
-    <DailyStockReconciliation locations={snapshot?.locations || []} revision={revision} />
+    {managerView && <div className="manager-dashboard-actions">
+      <a href="#inventory-back-office">Manage back-office inventory</a><a href="#inventory-kiosk">Manage kiosk inventory</a><a href="#products">Manage products</a>
+    </div>}
+    <DailyStockReconciliation locations={snapshot?.locations || []} revision={revision} managerView={managerView} />
     <section className="panel dashboard-panel inventory-review-section">
       <header className="dashboard-panel-heading"><div><h2>Current stock comparison</h2><p>Compare each active SKU across locations. Quantities and configured minimums are live balances.</p></div></header>
       <div className="dashboard-filter-fields inventory-review-tools">
@@ -177,7 +186,7 @@ export default function InventoryManagementPage() {
     <section className="panel dashboard-panel inventory-review-section"><header className="dashboard-panel-heading"><div><h2>Kiosk stock trend</h2><p>Recorded opening, high, low and closing stock, including sales and other stock changes.</p></div></header>
       {snapshot ? <StockTimeline key={focus?.id || 'all'} stock={stock} period={{ ...period, grouping: 'auto' }} kiosk={location} valid revision={revision} initialStock={focus} /> : <p className="dashboard-empty">{loading ? 'Loading stock history…' : 'Stock history unavailable.'}</p>}
     </section>
-    <section className="panel dashboard-panel inventory-review-section"><header className="dashboard-panel-heading"><div><h2>Inventory activity by account</h2><p>{period.from} to {period.to} compared with {previousFrom} to {previousTo}. Select an account to inspect its recorded changes.</p></div></header>
+    {!managerView && <><section className="panel dashboard-panel inventory-review-section"><header className="dashboard-panel-heading"><div><h2>Inventory activity by account</h2><p>{period.from} to {period.to} compared with {previousFrom} to {previousTo}. Select an account to inspect its recorded changes.</p></div></header>
       <div className="inventory-review-table" role="region" aria-label="Account activity comparison" tabIndex={0}><table><thead><tr><th>Account</th><th>Current changes</th><th>Previous changes</th><th>Difference</th><th>Transfers</th><th>Units sent</th><th>Promoter counts</th><th>Catalog changes</th><th>Activity</th></tr></thead><tbody>
         {activity && comparison.map(row => <tr key={row.actorId}><td><strong>{row.actorName}</strong><small>{roles[row.actorRole] || row.actorRole} · {row.actorLogin}</small></td><td>{number(row.changes)}</td><td>{number(row.previousChanges)}</td><td>{row.changes > row.previousChanges ? '+' : ''}{number(row.changes - row.previousChanges)}</td><td><strong>{number(row.transfers)}</strong><small>Prior {number(row.previousTransfers)}</small></td><td><strong>{number(row.unitsSent)}</strong><small>Prior {number(row.previousUnitsSent)}</small></td><td>{number(row.promoterCounts)}</td><td>{number(row.catalogChanges)}</td><td><button className="plain" onClick={() => updateActor(row.actorId)} aria-pressed={actorId === row.actorId}>View changes</button></td></tr>)}
         {(!activity || !comparison.length) && <tr><td colSpan={9} className="empty">{!activity && !activityError ? 'Loading activity…' : 'No recorded activity.'}</td></tr>}
@@ -192,6 +201,6 @@ export default function InventoryManagementPage() {
         {!events?.events.length && <tr><td colSpan={5} className="empty">{!events && !eventsError ? 'Loading changes…' : 'No changes match the filters.'}</td></tr>}
       </tbody></table></div>
       <div className="inventory-review-pagination"><span>Page {cursors.length}</span><button className="plain" disabled={cursors.length === 1 || !events} onClick={() => setCursors(values => values.slice(0, -1))}><ChevronLeft />Previous</button><button className="plain" disabled={!events?.nextBefore} onClick={() => setCursors(values => [...values, events.nextBefore])}>Next<ChevronRight /></button></div>
-    </section>
+    </section></>}
   </div>;
 }

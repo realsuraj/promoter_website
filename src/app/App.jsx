@@ -8,6 +8,7 @@ import AccessExport from '../features/AccessExport.jsx';
 import AnalyticsDashboard from '../features/AnalyticsDashboard.jsx';
 import InventoryPage from '../features/InventoryPage.jsx';
 import InventoryManagementPage from '../features/InventoryManagementPage.jsx';
+import PromoterManagerDashboard from '../features/PromoterManagerDashboard.jsx';
 import AdminsPage from '../features/AdminsPage.jsx';
 import PresencePage from '../features/PresencePage.jsx';
 import PromoterPhotosPage from '../features/PromoterPhotosPage.jsx';
@@ -149,12 +150,18 @@ export default function App() {
     {sessionError && <><p role="alert">{sessionError}</p><button className="blue" onClick={() => setSessionAttempt(value => value + 1)}>Retry connection</button></>}
   </div></section></main>;
   const themeSwitch = <ThemeSwitch theme={theme} toggleTheme={toggleTheme} />;
-  if (!user) return <Login onLogin={setUser} themeSwitch={themeSwitch} />;
+  if (!user) return <Login onLogin={account => {
+    setUser(account);
+    if (['PROMOTER_MANAGER', 'INVENTORY_MANAGER'].includes(account.role)) {
+      setActive('dashboard');
+      window.location.hash = 'dashboard';
+    }
+  }} themeSwitch={themeSwitch} />;
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
   const isPromoterManager = user.role === 'PROMOTER_MANAGER';
   const isInventoryManager = user.role === 'INVENTORY_MANAGER';
-  const managerPages = isPromoterManager ? ['promoters', 'presence', 'promoter-photos'] :
-    isInventoryManager ? ['inventory-back-office', 'inventory-kiosk', 'inventory', 'products'] : null;
+  const managerPages = isPromoterManager ? ['dashboard', 'promoters', 'presence', 'promoter-photos'] :
+    isInventoryManager ? ['dashboard', 'inventory-back-office', 'inventory-kiosk', 'inventory', 'products'] : null;
   const page = managerPages ? (managerPages.includes(active) ? active : managerPages[0]) :
     superAdminPages.includes(active) && !isSuperAdmin ? 'dashboard' : active;
   const inventoryView = inventoryViews[page];
@@ -172,8 +179,8 @@ export default function App() {
       <nav id="admin-navigation" aria-label="Admin navigation" onClick={event => {
         if (event.target.closest('a') && window.matchMedia(compactSidebarQuery).matches) setCollapsed(true);
       }}>
-        {!managerPages && <><div className="navlabel">Workspace</div>
-          <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink></>}
+        <div className="navlabel">Workspace</div>
+        <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
         <div className="navlabel">Operations</div>
         {Object.entries(modules).filter(([key]) => !managerPages || managerPages.includes(key)).map(([key, module]) =>
           <React.Fragment key={key}>
@@ -200,7 +207,8 @@ export default function App() {
     </aside>
     <main className="content">
       {sessionError && <p className="error" role="alert">{sessionError}</p>}
-      {page === 'dashboard' ? <AnalyticsDashboard revision={revision} /> :
+      {page === 'dashboard' ? (isPromoterManager ? <PromoterManagerDashboard key={user.id} /> :
+        isInventoryManager ? <InventoryManagementPage key={user.id} managerView /> : <AnalyticsDashboard revision={revision} />) :
         page === 'admins' ? <AdminsPage /> :
         page === 'inventory-management' ? <InventoryManagementPage key={user.id} /> :
         page === 'backup' ? <BackupPage key={user.id} /> :
