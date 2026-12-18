@@ -20,3 +20,6 @@
 .inventory-review-change:last-child { border-bottom: 0; }
 .inventory-review-change strong { color: var(--muted); }
 .inventory-reconciliation-table { max-height: 480px; }
+.manager-dashboard-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.manager-dashboard-actions a { display: inline-flex; align-items: center; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 12px; }
+.manager-dashboard-actions a:hover { background: var(--row-hover); }

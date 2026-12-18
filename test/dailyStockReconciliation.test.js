@@ -19,6 +19,16 @@ test('daily reconciliation renders before the inventory snapshot and report load
     const { default: DailyStockReconciliation } = await server.ssrLoadModule('/src/features/DailyStockReconciliation.jsx');
     assert.match(renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [], revision: 0 })), /Select a kiosk and valid date/);
     assert.match(renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [{ id: 'kiosk', name: 'Kiosk A' }], revision: 1 })), /Loading reconciliation/);
+    const { default: InventoryManagementPage } = await server.ssrLoadModule('/src/features/InventoryManagementPage.jsx');
+    const managerDashboard = renderToStaticMarkup(React.createElement(InventoryManagementPage, { managerView: true }));
+    assert.match(managerDashboard, /Inventory Manager Dashboard/);
+    assert.match(managerDashboard, /Daily stock reconciliation/);
+    assert.doesNotMatch(managerDashboard, /Inventory activity by account|Inventory change ledger/);
+    const { default: PromoterManagerDashboard } = await server.ssrLoadModule('/src/features/PromoterManagerDashboard.jsx');
+    const promoterDashboard = renderToStaticMarkup(React.createElement(PromoterManagerDashboard));
+    assert.match(promoterDashboard, /Promoter Manager Dashboard/);
+    assert.match(promoterDashboard, /Loading attendance/);
+    assert.doesNotMatch(promoterDashboard, /Inventory Management|Sales revenue/);
   } finally {
     globalThis.BroadcastChannel = channel;
     await server.close();

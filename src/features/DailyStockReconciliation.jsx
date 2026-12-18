@@ -6,7 +6,7 @@ const number = new Intl.NumberFormat('en-IN').format;
 const timestamp = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const signed = value => `${value > 0 ? '+' : ''}${number(value)}`;
 
-export default function DailyStockReconciliation({ locations, revision }) {
+export default function DailyStockReconciliation({ locations, revision, managerView = false }) {
   const today = todayKey();
   const [date, setDate] = useState(today);
   const [location, setLocation] = useState('');
@@ -16,7 +16,7 @@ export default function DailyStockReconciliation({ locations, revision }) {
   const [varianceOnly, setVarianceOnly] = useState(false);
   const locationId = locations.some(row => row.id === location) ? location : locations[0]?.id;
   const valid = date && date <= today && locationId;
-  const path = valid && '/admin/inventory-management/reconciliation?' + new URLSearchParams({ date, locationId });
+  const path = valid && (managerView ? '/admin/inventory-dashboard/reconciliation?' : '/admin/inventory-management/reconciliation?') + new URLSearchParams({ date, locationId });
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
