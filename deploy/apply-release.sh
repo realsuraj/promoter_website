@@ -10,7 +10,7 @@ read -r registry_token
 [[ "$sequence" =~ ^[0-9]+-[0-9]+$ && "$registry_user" =~ ^[a-zA-Z0-9_-]+$ ]]
 [[ -n "$registry_token" ]]
 
-root=/opt/resolvepro/website
+root=/opt/udi/frontend
 cd "$root"
 exec 9>.deploy.lock
 flock -w 300 9
@@ -20,7 +20,7 @@ mkdir -p releases
 mkdir "$release"
 install -m 0644 compose.yaml "$release/"
 printf '%s\n' "$image" > "$release/image"
-export KIOSK_IMAGE="$image"
+export UDI_IMAGE="$image"
 
 export DOCKER_CONFIG
 DOCKER_CONFIG=$(mktemp -d)
@@ -29,12 +29,12 @@ trap 'rm -rf -- "$DOCKER_CONFIG"; if [[ -n "$record" ]]; then rm -f -- "$record"
 printf '%s' "$registry_token" | docker login ghcr.io -u "$registry_user" --password-stdin
 unset registry_token
 
-compose=(docker compose --project-name resolvepro-kiosk-website --env-file "$root/runtime.env" -f "$root/$release/compose.yaml")
+compose=(docker compose --project-name udi-frontend --env-file "$root/runtime.env" -f "$root/$release/compose.yaml")
 "${compose[@]}" config --quiet
 "${compose[@]}" pull
 
 "${compose[@]}" up -d --no-build --wait --wait-timeout 300
-website="http://$("${compose[@]}" port web 8080)"
+website="http://$("${compose[@]}" port udi-frontend 8080)"
 curl -fsS --max-time 15 "$website/healthz" >/dev/null
 status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$website/api/v1/admin/sales")
 if [[ "$status" != 401 ]]; then

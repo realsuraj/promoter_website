@@ -1,4 +1,4 @@
-﻿# Kiosk Admin
+# UDI Management
 
 See the [website deployment guide](deploy/README.md) for this repository’s GitHub Actions and production configuration.
 

@@ -1,6 +1,7 @@
 services:
-  web:
-    image: ${KIOSK_IMAGE:?Set the website release image}
+  udi-frontend:
+    container_name: udi-frontend
+    image: ${UDI_IMAGE:?Set the website release image}
     restart: unless-stopped
     read_only: true
     tmpfs: [/tmp]
@@ -9,7 +10,7 @@ services:
     logging:
       driver: local
     ports:
-      - '127.0.0.1:${KIOSK_WEB_PORT:-18443}:8080'
+      - '127.0.0.1:${UDI_WEB_PORT:-18443}:8080'
     networks: [edge]
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/healthz']
@@ -20,4 +21,4 @@ services:
 networks:
   edge:
     external: true
-    name: resolvepro-kiosk-edge
+    name: udi-edge

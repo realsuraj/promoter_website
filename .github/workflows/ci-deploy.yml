@@ -18,15 +18,15 @@ jobs:
           persist-credentials: false
       - name: Validate deployment configuration
         env:
-          KIOSK_IMAGE: kiosk-web:check
+          UDI_IMAGE: udi-frontend:check
         run: |
           bash -n deploy/apply-release.sh
           docker compose -f deploy/compose.yaml config --quiet
       - name: Build container
-        run: docker build -t kiosk-check:${{ github.sha }} .
+        run: docker build -t udi-check:${{ github.sha }} .
 
   publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.KIOSK_AUTO_DEPLOY == 'true'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.UDI_AUTO_DEPLOY == 'true'))
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -68,7 +68,7 @@ jobs:
       name: production
       url: https://udiadmin.udiservice.com
     concurrency:
-      group: resolvepro-website-production
+      group: udi-frontend-production
       cancel-in-progress: false
     steps:
       - name: Deploy the published image over SSH
