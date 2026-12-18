@@ -1,0 +1,35 @@
+.finance-page {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+  gap: 16px;
+  overflow: auto;
+  padding: 2px 3px 16px;
+  scrollbar-gutter: stable;
+}
+.finance-controls, .finance-import { padding: 18px; }
+.finance-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 12px; }
+.finance-page label { display: grid; gap: 6px; }
+.finance-fields input { width: 100%; min-width: 0; }
+.finance-actions { margin-top: 16px; }
+.finance-actions .finance-export-format, .finance-breakdown { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.finance-download { display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; color: inherit; font-weight: 600; }
+.finance-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 0; }
+.finance-metrics > div { padding: 14px 18px; }
+.finance-metrics dt { font-size: .9rem; }
+.finance-metrics dd { margin: 5px 0 0; font-size: clamp(1.2rem, 2.6vw, 1.8rem); font-weight: 650; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.finance-table { min-width: 0; }
+.finance-table h2 { margin: 0; padding: 14px 18px; font-size: 1rem; }
+.finance-table th[scope="row"] { text-transform: none; }
+.finance-table td { font-variant-numeric: tabular-nums; }
+.finance-table .empty { padding: 12px 18px; }
+.finance-table .finance-import-detail { min-width: 12rem; max-width: 36rem; white-space: normal; }
+.finance-history-heading { justify-content: space-between; padding-right: 12px; }
+.finance-link { text-align: left; padding: 0; color: inherit; background: transparent; text-decoration: underline; }
+.finance-bar-track { width: min(100%, 180px); min-width: 80px; height: 3px; margin-top: 5px; }
+.finance-bar-track span { display: block; height: 100%; border-radius: 4px; background: #398a63; }
+.finance-bar-track .negative { background: #ba564d; }
+.finance-import h2 { margin: 0; font-size: 1rem; }
+.finance-import .toolbar { align-items: end; }
+.finance-import input[type="file"] { max-width: min(400px, 68vw); }

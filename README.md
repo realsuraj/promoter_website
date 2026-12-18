@@ -68,3 +68,15 @@ Suraj has the Super admin role. The **Admins** sidebar entry is visible only to 
 Promoter Presence shows one row per promoter and shift date with full-day, half-day or partial status, verified time against the assigned target, and the latest GPS state. **More** expands all 15-minute intervals and their evidence. Missing intervals remain visible. Date and promoter filters, daily CSV export, and a 30-second refresh are available. The shift time zone is shown beside timestamps. Reported punch times appear separately from verified GPS evidence.
 
 Promoter Presence imports mobile return CSVs. Export with intervals downloads a reporting CSV with daily summaries, 15-minute intervals, GPS fixes and reported punches.
+
+## Finance data
+
+A super admin creates a named Finance account under **Admins → Create account → Finance**. Finance accounts land on the Finance dashboard at sign-in. Admins and super admins can open Finance from the sidebar.
+
+Upload standard XLSX workbooks or UTF-8, comma-delimited CSV files. Put the 18 headings on the first populated row of each data sheet or CSV. Column order can vary, and blank sheets are skipped. Use Excel dates or text dates in ISO or day-first format. Supply quantities, rates, and values as plain numbers, and store codes with leading zeroes as text in Excel. Each file can contain up to 10 million rows and be up to 512 MiB. XLSX files can expand to up to 8 GiB. Use sequential CSV batches for large backfills. Import history shows committed row counts and file validation errors. Reuploading an identical file is rejected once it is queued or completed. Use source batches with no overlapping rows.
+
+Dashboard filters also apply to downloads. Compressed CSV is the default for bulk data. Both export formats contain the original 18 columns. Spreadsheet formula-like text is prefixed with an apostrophe for safe opening in Excel.
+
+The backend applies Flyway migrations V34 and V35 on startup. Roll out the backend and admin frontend together and reload the supplied Nginx host configuration to enable 512 MiB uploads through the host proxy. The backend uses the configured state volume for its upload queue. Set `KIOSK_FINANCE_IMPORT_DIR` to a persistent writable directory on installations without that volume. Size the state volume for pending uploads and XLSX scratch files, and PostgreSQL storage for raw data, staging, indexes, and WAL. Use the deployment PostgreSQL dump and restore procedure for large datasets. The web upload restore retains its existing archive size limits.
+
+To run the isolated PostgreSQL finance test, configure the project root `.env.local` with a local role that can create test schemas and run `mvn -o -Dkiosk.finance.postgres.test=true -Dtest=FinanceImportTest test` from `java-backend`.

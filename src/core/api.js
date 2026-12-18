@@ -27,9 +27,10 @@ export async function request(path, method = 'GET', body, allowRefresh = true, {
   const sentToken = token;
   const authRequest = path.startsWith('/auth/');
   const multipart = body instanceof FormData;
+  const upload = body instanceof Blob;
   const response = await fetch(base + path, { method, credentials: 'include', signal,
-    headers: { Accept: binary ? 'image/jpeg' : 'application/json', ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}), ...(!authRequest && sentToken ? { Authorization: 'Bearer ' + sentToken } : {}) },
-    ...(body ? { body: multipart ? body : JSON.stringify(body) } : {}) });
+    headers: { Accept: binary ? 'image/jpeg' : 'application/json', ...(body && !multipart ? { 'Content-Type': upload ? 'application/octet-stream' : 'application/json' } : {}), ...(!authRequest && sentToken ? { Authorization: 'Bearer ' + sentToken } : {}) },
+    ...(body ? { body: multipart || upload ? body : JSON.stringify(body) } : {}) });
   if (binary && response.ok) {
     if (response.headers.get('Content-Type')?.split(';')[0] !== 'image/jpeg') throw new Error('Invalid image response.');
     return response.blob();
@@ -94,6 +95,13 @@ export async function importSales(files) {
   for (const file of files) body.append('files', file);
   return request('/admin/import/sales', 'POST', body);
 }
+
+export const financeApi = {
+  dashboard: (query, signal) => request('/admin/finance/dashboard?' + query, 'GET', undefined, true, { signal }),
+  imports: signal => request('/admin/finance/imports', 'GET', undefined, true, { signal }),
+  upload: file => request('/admin/finance/imports?' + new URLSearchParams({ filename: file.name }), 'POST', file),
+  exportUrl: query => base + '/auth/admin/finance-export?' + query,
+};
 
 export function recordReportExport(resource, filename, rows, filters) {
   return request('/admin/report-exports', 'POST', { resource, filename, rows, filters });

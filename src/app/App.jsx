@@ -15,6 +15,7 @@ import PromoterPhotosPage from '../features/PromoterPhotosPage.jsx';
 import EventManagementPage from '../features/EventManagementPage.jsx';
 import BackupPage from '../features/BackupPage.jsx';
 import SettingsPage from '../features/SettingsPage.jsx';
+import FinancePage from '../features/FinancePage.jsx';
 import useTheme from './useTheme.js';
 
 const icons = { locations: MapPin, sales: ShoppingCart, products: Package, promoters: Users, presence: ScanLine };
@@ -135,7 +136,7 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       const key = location.hash.slice(1);
-      setActive(superAdminPages.includes(key) || key === 'promoter-photos' || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
+      setActive(superAdminPages.includes(key) || key === 'finance' || key === 'promoter-photos' || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
     };
     sync(); window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
   }, []);
@@ -160,17 +161,19 @@ export default function App() {
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
   const isPromoterManager = user.role === 'PROMOTER_MANAGER';
   const isInventoryManager = user.role === 'INVENTORY_MANAGER';
-  const managerPages = isPromoterManager ? ['dashboard', 'promoters', 'presence', 'promoter-photos'] :
+  const isFinance = user.role === 'FINANCE';
+  const canUseFinance = isFinance || isSuperAdmin || user.role === 'ADMIN';
+  const managerPages = isFinance ? ['finance'] : isPromoterManager ? ['dashboard', 'promoters', 'presence', 'promoter-photos'] :
     isInventoryManager ? ['dashboard', 'inventory-back-office', 'inventory-kiosk', 'inventory', 'products'] : null;
   const page = managerPages ? (managerPages.includes(active) ? active : managerPages[0]) :
-    superAdminPages.includes(active) && !isSuperAdmin ? 'dashboard' : active;
+    ((superAdminPages.includes(active) && !isSuperAdmin) || (active === 'finance' && !canUseFinance)) ? 'dashboard' : active;
   const inventoryView = inventoryViews[page];
   const imported = () => setRevision(value => value + 1);
   const sidebarAction = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
   return <div className={`shell${collapsed ? ' collapsed' : ''}`}>
     <aside className="sidebar">
       <div className="sidebar-header">
-        <span className="sidebar-title">{isPromoterManager ? 'Promoter Manager' : isInventoryManager ? 'Inventory Manager' : 'UDI Management'}</span>
+        <span className="sidebar-title">{isFinance ? 'Finance' : isPromoterManager ? 'Promoter Manager' : isInventoryManager ? 'Inventory Manager' : 'UDI Management'}</span>
         <button type="button" className="sidebar-toggle" title={sidebarAction} aria-label={sidebarAction}
           aria-expanded={!collapsed} aria-controls="admin-navigation" onClick={() => setCollapsed(value => !value)}>
           {collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
@@ -180,15 +183,16 @@ export default function App() {
         if (event.target.closest('a') && window.matchMedia(compactSidebarQuery).matches) setCollapsed(true);
       }}>
         <div className="navlabel">Workspace</div>
-        <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
-        <div className="navlabel">Operations</div>
+        {!isFinance && <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink>}
+        {canUseFinance && <NavLink page={page} value="finance" icon={ChartNoAxesCombined}>Finance</NavLink>}
+        {!isFinance && <div className="navlabel">Operations</div>}
         {Object.entries(modules).filter(([key]) => !managerPages || managerPages.includes(key)).map(([key, module]) =>
           <React.Fragment key={key}>
             {key === 'products' && <InventoryMenu view={inventoryView} collapsed={collapsed} />}
             <NavLink page={page} value={key} icon={icons[key]}>{module.title}</NavLink>
           </React.Fragment>
         )}
-        {!isInventoryManager && <NavLink page={page} value="promoter-photos" icon={Images}>Promoter Photos</NavLink>}
+        {!isFinance && !isInventoryManager && <NavLink page={page} value="promoter-photos" icon={Images}>Promoter Photos</NavLink>}
         {isSuperAdmin && <>
           <div className="navlabel">Administration</div>
           <NavLink page={page} value="inventory-management" icon={ChartNoAxesCombined}>Inventory Management</NavLink>
@@ -207,7 +211,7 @@ export default function App() {
     </aside>
     <main className="content">
       {sessionError && <p className="error" role="alert">{sessionError}</p>}
-      {page === 'dashboard' ? (isPromoterManager ? <PromoterManagerDashboard key={user.id} /> :
+      {page === 'finance' ? <FinancePage key={user.id} /> : page === 'dashboard' ? (isPromoterManager ? <PromoterManagerDashboard key={user.id} /> :
         isInventoryManager ? <InventoryManagementPage key={user.id} managerView /> : <AnalyticsDashboard revision={revision} />) :
         page === 'admins' ? <AdminsPage /> :
         page === 'inventory-management' ? <InventoryManagementPage key={user.id} /> :
