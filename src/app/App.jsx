@@ -150,14 +150,19 @@ export default function App() {
   const themeSwitch = <ThemeSwitch theme={theme} toggleTheme={toggleTheme} />;
   if (!user) return <Login onLogin={setUser} themeSwitch={themeSwitch} />;
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
-  const page = superAdminPages.includes(active) && !isSuperAdmin ? 'dashboard' : active;
+  const isPromoterManager = user.role === 'PROMOTER_MANAGER';
+  const isInventoryManager = user.role === 'INVENTORY_MANAGER';
+  const managerPages = isPromoterManager ? ['promoters', 'presence', 'promoter-photos'] :
+    isInventoryManager ? ['inventory-back-office', 'inventory-kiosk', 'inventory', 'products'] : null;
+  const page = managerPages ? (managerPages.includes(active) ? active : managerPages[0]) :
+    superAdminPages.includes(active) && !isSuperAdmin ? 'dashboard' : active;
   const inventoryView = inventoryViews[page];
   const imported = () => setRevision(value => value + 1);
   const sidebarAction = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
   return <div className={`shell${collapsed ? ' collapsed' : ''}`}>
     <aside className="sidebar">
       <div className="sidebar-header">
-        <span className="sidebar-title">Administrator</span>
+        <span className="sidebar-title">{isPromoterManager ? 'Promoter Manager' : isInventoryManager ? 'Inventory Manager' : 'Administrator'}</span>
         <button type="button" className="sidebar-toggle" title={sidebarAction} aria-label={sidebarAction}
           aria-expanded={!collapsed} aria-controls="admin-navigation" onClick={() => setCollapsed(value => !value)}>
           {collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
@@ -166,16 +171,16 @@ export default function App() {
       <nav id="admin-navigation" aria-label="Admin navigation" onClick={event => {
         if (event.target.closest('a') && window.matchMedia(compactSidebarQuery).matches) setCollapsed(true);
       }}>
-        <div className="navlabel">Workspace</div>
-        <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
+        {!managerPages && <><div className="navlabel">Workspace</div>
+          <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink></>}
         <div className="navlabel">Operations</div>
-        {Object.entries(modules).map(([key, module]) =>
+        {Object.entries(modules).filter(([key]) => !managerPages || managerPages.includes(key)).map(([key, module]) =>
           <React.Fragment key={key}>
             {key === 'products' && <InventoryMenu view={inventoryView} collapsed={collapsed} />}
             <NavLink page={page} value={key} icon={icons[key]}>{module.title}</NavLink>
           </React.Fragment>
         )}
-        <NavLink page={page} value="promoter-photos" icon={Images}>Promoter Photos</NavLink>
+        {!isInventoryManager && <NavLink page={page} value="promoter-photos" icon={Images}>Promoter Photos</NavLink>}
         {isSuperAdmin && <>
           <div className="navlabel">Administration</div>
           <NavLink page={page} value="admins" icon={ShieldCheck}>Admins</NavLink>
