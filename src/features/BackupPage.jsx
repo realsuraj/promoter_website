@@ -52,7 +52,7 @@ export default function BackupPage() {
     <div className="pagehead">
       <div>
         <h1>Backup</h1>
-        <p>Download the kiosk database and uploaded promoter photos in one ZIP file.</p>
+        <p>Download the kiosk database and promoter photos in one ZIP. Save an archive for recovery or restore its data using the separate restore action.</p>
       </div>
     </div>
     <section className="panel" aria-label="Full backup">
@@ -61,7 +61,7 @@ export default function BackupPage() {
           <DatabaseBackup aria-hidden="true" />{preparing ? 'Preparing backup…' : 'Create full backup'}
         </button>
         <a className="backup-download" href={fullBackup.updateUrl}>
-          <Upload aria-hidden="true" size={16} /> Update backup
+          <Upload aria-hidden="true" size={16} /> Save or restore backup
         </a>
         {!starting && backup?.state === 'READY' && <a className="backup-download" href={fullBackup.downloadUrl(backup.id)} download={backup.filename}>
           <Download aria-hidden="true" size={16} /> Download backup ZIP

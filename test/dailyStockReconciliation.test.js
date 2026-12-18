@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
+import { todayKey } from '../src/features/dashboardAnalysis.js';
 
 test('daily reconciliation renders before the inventory snapshot and report load', async () => {
   const server = await createServer({
@@ -16,9 +17,10 @@ test('daily reconciliation renders before the inventory snapshot and report load
   try {
     // The API module opens a browser-only session channel, which the server render does not need.
     globalThis.BroadcastChannel = undefined;
+    const period = { from: todayKey(), to: todayKey() };
     const { default: DailyStockReconciliation } = await server.ssrLoadModule('/src/features/DailyStockReconciliation.jsx');
-    assert.match(renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [], revision: 0 })), /Select a kiosk and valid date/);
-    const initial = renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [{ id: 'kiosk', name: 'Kiosk A' }], revision: 1 }));
+    assert.match(renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [], revision: 0, period, setPeriod: () => {} })), /Select a kiosk and valid date/);
+    const initial = renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [{ id: 'kiosk', name: 'Kiosk A' }], revision: 1, period, setPeriod: () => {} }));
     assert.match(initial, /Loading reconciliation/);
     assert.match(initial, /From \(IST\)/);
     assert.match(initial, /To \(IST\)/);
@@ -27,7 +29,11 @@ test('daily reconciliation renders before the inventory snapshot and report load
     const managerDashboard = renderToStaticMarkup(React.createElement(InventoryManagementPage, { managerView: true }));
     assert.match(managerDashboard, /Inventory Manager Dashboard/);
     assert.match(managerDashboard, /Stock reconciliation/);
-    assert.doesNotMatch(managerDashboard, /Inventory activity by account|Inventory change ledger/);
+    assert.doesNotMatch(managerDashboard, /Inventory activity by account|Inventory change ledger|Apply period|Stock trend from/);
+    const ownerDashboard = renderToStaticMarkup(React.createElement(InventoryManagementPage));
+    assert.doesNotMatch(ownerDashboard, /Activity from|Activity to|Apply period/);
+    assert.match(ownerDashboard, /From \(IST\)/);
+    assert.match(ownerDashboard, /To \(IST\)/);
     const { default: PromoterManagerDashboard } = await server.ssrLoadModule('/src/features/PromoterManagerDashboard.jsx');
     const promoterDashboard = renderToStaticMarkup(React.createElement(PromoterManagerDashboard));
     assert.match(promoterDashboard, /Promoter Manager Dashboard/);

@@ -6,9 +6,8 @@ const number = new Intl.NumberFormat('en-IN').format;
 const timestamp = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const signed = value => `${value > 0 ? '+' : ''}${number(value)}`;
 
-export default function DailyStockReconciliation({ locations, revision, managerView = false }) {
+export default function DailyStockReconciliation({ locations, revision, managerView = false, period, setPeriod }) {
   const today = todayKey();
-  const [period, setPeriod] = useState({ from: today, to: today });
   const [location, setLocation] = useState('');
   const [report, setReport] = useState(null);
   const [search, setSearch] = useState('');
