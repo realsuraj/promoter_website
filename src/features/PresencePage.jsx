@@ -2,6 +2,7 @@ import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react
 import { ChevronDown, ChevronUp, Download, LoaderCircle, RefreshCw, Trash2 } from 'lucide-react';
 import { recordReportExport, request } from '../core/api.js';
 import SqlImport from './SqlImport.jsx';
+import { PhotoImage } from './PromoterPhotosPage.jsx';
 
 const labels = {
   FULL_DAY:'Full day', HALF_DAY:'Half day', PARTIAL:'Partial', PUNCH_RECORDED:'Punch recorded', GPS_RECORDED:'GPS recorded',
@@ -30,6 +31,15 @@ const workDuration = row => row.workMinutes == null ? '—' : hours(row.workMinu
 function PunchTime({value,day}) {
   const date = value && localDate(value,day.timezone);
   return <>{clock(value,day.timezone)}{date && date!==day.date && <small className="presence-muted">{date}</small>}</>;
+}
+function PunchPhotoDialog({photo,onClose}) {
+  const dialog=useRef(null);
+  useEffect(() => { dialog.current.showModal(); },[]);
+  return <dialog className="dialog photo-dialog" ref={dialog} onClose={onClose} aria-label="Punch-in photo">
+    <header><h2>{photo.promoterName} · {photo.date}</h2></header>
+    <div className="photo-detail-body"><div className="photo-detail-image"><PhotoImage photo={photo} /></div></div>
+    <form method="dialog"><footer><button className="plain" autoFocus>Close</button></footer></form>
+  </dialog>;
 }
 const savedSlots = day => [
   ...(day.intervals ?? []),
@@ -110,6 +120,7 @@ export default function PresencePage() {
   const [open,setOpen]=useState(new Set());
   const [details,setDetails]=useState({});
   const [detailErrors,setDetailErrors]=useState({});
+  const [selectedPhoto,setSelectedPhoto]=useState(null);
   const openRef=useRef(open);
   const requestVersion=useRef(0);
   const detailRequests=useRef(new Map());
@@ -260,31 +271,43 @@ export default function PresencePage() {
         {deleteMessage && <p className="delete-result delete-success" role="status">{deleteMessage}</p>}
       </div>
       <div className="tablewrap" role="region" aria-label="Attendance table" tabIndex={0}><table>
-        <thead><tr><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Punch-in time</th><th>Hours of work</th><th>Punch-out time</th><th>OT hours</th><th>Last GPS</th><th>Tracking</th><th>Actions</th></tr></thead>
-        <tbody>{visible.map(row => <Fragment key={row.id}>
-          <tr><td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>
+        <thead><tr><th>Photo</th><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Punch-in time</th><th>Hours of work</th><th>Punch-out time</th><th>OT hours</th><th>Last GPS</th><th>Actions</th></tr></thead>
+        <tbody>{visible.map(row => {
+          const photo = {kind:'PUNCH_IN',imageUrl:row.punchInPhotoUrl,promoterName:row.promoter,date:row.date};
+          const expanded = open.has(row.id);
+          const detailsLabel = expanded ? 'Hide attendance details' : 'Show attendance details';
+          const deleteLabel = `Delete attendance for ${row.promoter} on ${row.date}`;
+          return <Fragment key={row.id}>
+          <tr><td>{photo.imageUrl ? <button type="button" className="presence-photo"
+            aria-label={`View punch-in photo for ${row.promoter} on ${row.date}`} onClick={() => setSelectedPhoto(photo)}>
+            <PhotoImage key={photo.imageUrl} photo={photo} thumbnail compact />
+          </button> : <span aria-label="No punch-in photo">—</span>}</td>
+            <td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>
             <td>{row.location || 'No kiosk assigned'}</td><td><PunchTime value={row.firstPunchInAt} day={row} /></td>
             <td><strong>{workDuration(row)}</strong></td>
             <td><PunchTime value={row.lastPunchOutAt} day={row} /></td>
             <td><strong>{hours(row.overtimeMinutes)}</strong></td>
             <td>{clock(row.lastSampleAt,row.timezone)}<small className="presence-muted">{row.timezone}</small></td>
-            <td><Badge status={row.presenceStatus} /><small className="presence-muted">{row.sampleCount} saved {row.sampleCount === 1 ? 'fix' : 'fixes'}{row.shiftEnded ? ' · Shift ended' : ''}</small></td>
             <td><div className="presence-row-actions">
-              <button className="plain" aria-expanded={open.has(row.id)} aria-controls={'presence-'+row.promoterId+'-'+row.date} onClick={() => toggle(row)}>
-                {open.has(row.id) ? <ChevronUp /> : <ChevronDown />}{open.has(row.id) ? 'Less' : 'More'}
+              <button type="button" className="plain" aria-expanded={expanded}
+                aria-controls={expanded ? 'presence-'+row.promoterId+'-'+row.date : undefined}
+                aria-label={detailsLabel} title={detailsLabel} onClick={() => toggle(row)}>
+                {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
               </button>
-              <button className="plain presence-delete" disabled={!!deleting || exporting} onClick={() => void deleteDay(row)}
-                aria-label={`Delete attendance for ${row.promoter} on ${row.date}`}>
-                <Trash2 />{deleting===row.id ? 'Deleting…' : 'Delete'}
+              <button type="button" className="plain presence-delete" disabled={!!deleting || exporting} onClick={() => void deleteDay(row)}
+                aria-label={deleteLabel} title={deleteLabel} aria-busy={deleting===row.id}>
+                {deleting===row.id ? <LoaderCircle className="spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
               </button>
             </div></td>
           </tr>
-          {open.has(row.id) && <tr className="presence-child"><td colSpan="10" id={'presence-'+row.promoterId+'-'+row.date}>
+          {expanded && <tr className="presence-child"><td colSpan="10" id={'presence-'+row.promoterId+'-'+row.date}>
             <Timeline day={details[row.id]} loading={true} error={detailErrors[row.id]} /></td></tr>}
-        </Fragment>)}
+        </Fragment>;
+        })}
         {!visible.length && <tr><td colSpan="10" className="empty">{loading ? 'Loading attendance…' : 'No attendance records for these dates.'}</td></tr>}
         </tbody>
       </table></div>
     </section>
+    {selectedPhoto && <PunchPhotoDialog photo={selectedPhoto} onClose={() => setSelectedPhoto(null)} />}
   </>;
 }

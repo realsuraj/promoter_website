@@ -74,15 +74,15 @@ function SalesBucketDetails({ name, first, last, total, daily, format, metric })
   </div>;
 }
 
-function SalesTrend({ stats, metric, onMetric, onDrill }) {
+function SalesTrend({ stats, metric, onMetric, onDrill, showZeroDays }) {
   const [active, setActive] = useState(null);
   const chartScroll = useRef(null);
   const { format } = metrics.find(item => item.key === metric);
   const showPrior = stats.prior.orders > 0;
   const timeline = showPrior ? [...stats.priorBuckets, ...stats.buckets] : stats.buckets;
   const peak = Math.max(0, ...timeline.map(bucket => bucket.total[metric]));
-  const hasData = peak > 0;
-  const ticks = peak ? salesAxis(peak, metric !== 'revenue') : [];
+  const showChart = peak > 0 || showZeroDays;
+  const ticks = showChart ? salesAxis(peak || 1, metric !== 'revenue') : [];
   const max = ticks[0];
   const formatAxis = metric === 'revenue' ? value => value >= 1000 ? compactInr.format(value) : money(value) : count;
   const selectedBucket = timeline.find(bucket => bucket.first === active);
@@ -90,7 +90,7 @@ function SalesTrend({ stats, metric, onMetric, onDrill }) {
   useEffect(() => {
     const chart = chartScroll.current;
     if (chart) chart.scrollLeft = chart.scrollWidth - chart.clientWidth;
-  }, [showPrior, hasData]);
+  }, [showPrior, showChart]);
   return <DashboardPanel title="Sales trend" subtitle={grouped ? 'Confirmed sales by date range (IST)' : 'Confirmed sales by day (IST)'} className="dashboard-trend">
     <div className="dashboard-chart-tools">
       <div className="dashboard-legend"><span>Selected period</span>{showPrior && <span>Previous period</span>}</div>
@@ -98,7 +98,7 @@ function SalesTrend({ stats, metric, onMetric, onDrill }) {
         {metrics.slice(0, 3).map(item => <option value={item.key} key={item.key}>{item.short}</option>)}
       </select>
     </div>
-    {!hasData ? <Empty>No {metric === 'revenue' ? 'revenue' : metric} recorded in the displayed periods.</Empty> : <>
+    {!showChart ? <Empty>No {metric === 'revenue' ? 'revenue' : metric} recorded in the displayed periods.</Empty> : <>
       <div ref={chartScroll} className="dashboard-trend-scroll" tabIndex={0} role="region" aria-label="Sales trend chart">
         <div className="dashboard-chart">
           <div className="dashboard-chart-scale" aria-hidden="true">
@@ -395,6 +395,8 @@ export default function AnalyticsDashboard({ revision }) {
   }, [preferences]);
 
   const { grouping } = preferences;
+  const lastSevenDays = period.preset === 7;
+  const salesGrouping = lastSevenDays ? '1' : grouping;
   const today = todayKey();
   const length = rangeLength(period.from, period.to);
   const valid = length >= 1 && length <= MAX_REPORT_DAYS && period.to <= today;
@@ -418,8 +420,9 @@ export default function AnalyticsDashboard({ revision }) {
   }, [promoterNames, prepared]);
 
   const stats = useMemo(() => valid && prepared && analyzeSales(prepared, {
-    ...scopedPeriod, kiosk, promoterId, locations: locationNames, promoters: promoterNames, products: productNames,
-  }), [valid, prepared, scopedPeriod, kiosk, promoterId, locationNames, promoterNames, productNames]);
+    from: period.from, to: period.to, grouping: salesGrouping,
+    kiosk, promoterId, locations: locationNames, promoters: promoterNames, products: productNames,
+  }), [valid, prepared, period.from, period.to, salesGrouping, kiosk, promoterId, locationNames, promoterNames, productNames]);
   const latestProducts = useMemo(() => {
     if (!stats || stats.products.length) return null;
     const latestDate = latestProductSaleDate(prepared, { before: scopedPeriod.from, kiosk, promoterId });
@@ -449,7 +452,7 @@ export default function AnalyticsDashboard({ revision }) {
     });
   }
   const panels = {
-    sales: salesWidget('Sales trend', <SalesTrend key={scope} stats={stats}
+    sales: salesWidget('Sales trend', <SalesTrend key={[period.from, period.to, kiosk, promoterId, salesGrouping].join('/')} stats={stats} showZeroDays={lastSevenDays}
       metric={preferences.salesMetric} onMetric={value => setOption('salesMetric', value)} onDrill={selectRange} />),
     highlights: salesWidget('Top location sales', <TopLocationSales kiosks={stats?.kiosks} onSelect={setKiosk} />),
     childSales: salesWidget('Child product sales', <ChildProductSales key={scope} stats={stats} />),

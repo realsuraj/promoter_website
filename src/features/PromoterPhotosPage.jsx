@@ -3,7 +3,9 @@ import { ImageOff, MapPin, RefreshCw } from 'lucide-react';
 import { readPromoterPhoto, request } from '../core/api.js';
 import './promoter-photos.css';
 
-const photoType = photo => photo.kind === 'PROFILE' ? 'Profile photo' : 'Work photo';
+const photoType = photo => ({
+  PROFILE: 'Profile photo', WORK: 'Work photo', PUNCH_IN: 'Punch-in photo',
+})[photo.kind];
 const photoTime = (value, zone) => new Intl.DateTimeFormat('en-IN', {
   dateStyle:'medium', timeStyle:'short', timeZone:zone || 'Asia/Kolkata',
 }).format(new Date(value));
@@ -11,7 +13,7 @@ const photoTime = (value, zone) => new Intl.DateTimeFormat('en-IN', {
 const photoCoordinates = photo => photo.latitude == null || photo.longitude == null ? '' :
   `${photo.latitude.toFixed(6)}, ${photo.longitude.toFixed(6)}`;
 
-function PhotoImage({photo, thumbnail = false}) {
+export function PhotoImage({photo, thumbnail = false, compact = false}) {
   const [image, setImage] = useState({url:'', failed:false});
   useEffect(() => {
     const controller = new AbortController();
@@ -33,7 +35,8 @@ function PhotoImage({photo, thumbnail = false}) {
     };
   }, [photo.imageUrl, thumbnail]);
   if (!image.url || image.failed) return <span className="photo-placeholder">
-    {image.failed && <ImageOff aria-hidden="true" />}{image.failed ? 'Image unavailable' : 'Loading image…'}
+    {image.failed && <ImageOff aria-hidden="true" />}
+    <span className={compact ? 'photo-status-hidden' : undefined}>{image.failed ? 'Image unavailable' : 'Loading image…'}</span>
   </span>;
   return <img src={image.url} alt={`${photoType(photo)} by ${photo.promoterName}`}
     onError={() => setImage({url:'', failed:true})} />;
@@ -109,6 +112,7 @@ export default function PromoterPhotosPage() {
     <div className="photo-toolbar">
       <label>Photo type <select value={kind} onChange={event => setKind(event.target.value)}>
         <option value="">All photos</option><option value="WORK">Work photos</option><option value="PROFILE">Profile photos</option>
+        <option value="PUNCH_IN">Punch-in photos</option>
       </select></label>
       <button className="plain" type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw />Refresh</button>
     </div>
