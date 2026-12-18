@@ -26,7 +26,7 @@ export default function DailyStockReconciliation({ locations, revision }) {
       .catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
   }, [path, revision]);
-  const data = report?.path === path && report.revision === revision ? report.data : null;
+  const data = report && path && report.path === path && report.revision === revision ? report.data : null;
   const rows = (data?.rows || []).filter(row => `${row.name} ${row.sku}`.toLowerCase().includes(search.trim().toLowerCase()) &&
     (!varianceOnly || !!row.unexplainedDifference || !!row.latestTally?.variance || !!row.tallyAdjustment));
   return <section className="panel dashboard-panel inventory-review-section">
