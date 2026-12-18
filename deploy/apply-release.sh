@@ -34,8 +34,9 @@ compose=(docker compose --project-name resolvepro-kiosk-website --env-file "$roo
 "${compose[@]}" pull
 
 "${compose[@]}" up -d --no-build --wait --wait-timeout 300
-curl -fsS --max-time 15 https://udiadmin.udiservice.com/healthz >/dev/null
-status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' https://udiadmin.udiservice.com/api/v1/admin/sales)
+website="http://$("${compose[@]}" port web 8080)"
+curl -fsS --max-time 15 "$website/healthz" >/dev/null
+status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$website/api/v1/admin/sales")
 if [[ "$status" != 401 ]]; then
   printf 'The website is running, but the backend route returned HTTP %s.\n' "$status" >&2
   exit 1

@@ -85,7 +85,7 @@ function Login({ onLogin, themeSwitch }) {
     <section className="loginbox">
       <div className="loginbrand">
         <span className="brand-mark"><Store aria-hidden="true" /></span>
-        <span className="brand-name">Kiosk Admin</span>
+        <span className="brand-name">UDI Management</span>
         {themeSwitch}
       </div>
       <div className="loginbody">
@@ -170,7 +170,7 @@ export default function App() {
   return <div className={`shell${collapsed ? ' collapsed' : ''}`}>
     <aside className="sidebar">
       <div className="sidebar-header">
-        <span className="sidebar-title">{isPromoterManager ? 'Promoter Manager' : isInventoryManager ? 'Inventory Manager' : 'Administrator'}</span>
+        <span className="sidebar-title">{isPromoterManager ? 'Promoter Manager' : isInventoryManager ? 'Inventory Manager' : 'UDI Management'}</span>
         <button type="button" className="sidebar-toggle" title={sidebarAction} aria-label={sidebarAction}
           aria-expanded={!collapsed} aria-controls="admin-navigation" onClick={() => setCollapsed(value => !value)}>
           {collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
