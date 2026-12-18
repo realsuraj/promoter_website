@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine, Moon, Sun, Images, DatabaseBackup, Settings } from 'lucide-react';
+import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine, Moon, Sun, Images, DatabaseBackup, Settings, ChartNoAxesCombined } from 'lucide-react';
 import { login, logout, restoreSession } from '../core/api.js';
 import { modules } from '../features/modules.js';
 import CrudPage from '../shared/CrudPage.jsx';
@@ -7,6 +7,7 @@ import SqlImport from '../features/SqlImport.jsx';
 import AccessExport from '../features/AccessExport.jsx';
 import AnalyticsDashboard from '../features/AnalyticsDashboard.jsx';
 import InventoryPage from '../features/InventoryPage.jsx';
+import InventoryManagementPage from '../features/InventoryManagementPage.jsx';
 import AdminsPage from '../features/AdminsPage.jsx';
 import PresencePage from '../features/PresencePage.jsx';
 import PromoterPhotosPage from '../features/PromoterPhotosPage.jsx';
@@ -18,7 +19,7 @@ import useTheme from './useTheme.js';
 const icons = { locations: MapPin, sales: ShoppingCart, products: Package, promoters: Users, presence: ScanLine };
 const inventoryViews = { inventory: 'back-office', 'inventory-back-office': 'back-office', 'inventory-kiosk': 'kiosk' };
 const compactSidebarQuery = '(max-width: 760px)';
-const superAdminPages = ['admins', 'events', 'backup', 'settings'];
+const superAdminPages = ['admins', 'events', 'backup', 'settings', 'inventory-management'];
 
 function NavLink({ page, value, icon: Icon, children }) {
   const current = page === value;
@@ -183,6 +184,7 @@ export default function App() {
         {!isInventoryManager && <NavLink page={page} value="promoter-photos" icon={Images}>Promoter Photos</NavLink>}
         {isSuperAdmin && <>
           <div className="navlabel">Administration</div>
+          <NavLink page={page} value="inventory-management" icon={ChartNoAxesCombined}>Inventory Management</NavLink>
           <NavLink page={page} value="admins" icon={ShieldCheck}>Admins</NavLink>
           <NavLink page={page} value="events" icon={ClipboardList}>Event Management</NavLink>
           <NavLink page={page} value="backup" icon={DatabaseBackup}>Backup</NavLink>
@@ -200,6 +202,7 @@ export default function App() {
       {sessionError && <p className="error" role="alert">{sessionError}</p>}
       {page === 'dashboard' ? <AnalyticsDashboard revision={revision} /> :
         page === 'admins' ? <AdminsPage /> :
+        page === 'inventory-management' ? <InventoryManagementPage key={user.id} /> :
         page === 'backup' ? <BackupPage key={user.id} /> :
         page === 'settings' ? <SettingsPage key={user.id} /> :
         page === 'events' ? <EventManagementPage onImported={imported} /> :
