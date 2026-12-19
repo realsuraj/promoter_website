@@ -11,17 +11,24 @@ import InventoryManagementPage from '../features/InventoryManagementPage.jsx';
 import PromoterManagerDashboard from '../features/PromoterManagerDashboard.jsx';
 import AdminsPage from '../features/AdminsPage.jsx';
 import PresencePage from '../features/PresencePage.jsx';
+const PromoterIssues = React.lazy(() => import('../features/PromoterIssues.jsx'));
 import PromoterPhotosPage from '../features/PromoterPhotosPage.jsx';
 import EventManagementPage from '../features/EventManagementPage.jsx';
 import BackupPage from '../features/BackupPage.jsx';
 import SettingsPage from '../features/SettingsPage.jsx';
 import FinancePage from '../features/FinancePage.jsx';
+import { FinanceDashboard, FieldOpsDashboard } from '../features/WorkspaceDashboards.jsx';
+import { businessDateKey } from '../core/businessTime.js';
+import { titles as trackers } from '../features/fieldCalendar.js';
 import useTheme from './useTheme.js';
 
 const icons = { locations: MapPin, sales: ShoppingCart, products: Package, promoters: Users, presence: ScanLine };
 const inventoryViews = { inventory: 'back-office', 'inventory-back-office': 'back-office', 'inventory-kiosk': 'kiosk' };
 const compactSidebarQuery = '(max-width: 760px)';
-const superAdminPages = ['admins', 'events', 'backup', 'settings', 'inventory-management'];
+const superAdminPages = ['users', 'field-users', 'admins', 'events', 'backup', 'settings', 'inventory-management'];
+const FieldTrackers = React.lazy(() => import('../features/FieldTrackers.jsx'));
+const financePages = ['finance-dashboard', 'finance'];
+const fieldPages = ['field-dashboard', ...Object.keys(trackers)];
 
 function NavLink({ page, value, icon: Icon, children }) {
   const current = page === value;
@@ -115,6 +122,7 @@ export default function App() {
   const [sessionError, setSessionError] = useState('');
   const [sessionAttempt, setSessionAttempt] = useState(0);
   const [active, setActive] = useState('dashboard');
+  const [fieldYear, setFieldYear] = useState(() => Number(businessDateKey().slice(0,4)));
   const [collapsed, setCollapsed] = useState(() => window.matchMedia(compactSidebarQuery).matches);
   const [revision, setRevision] = useState(0);
   const [accessCandidate, setAccessCandidate] = useState(null);
@@ -136,7 +144,7 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       const key = location.hash.slice(1);
-      setActive(superAdminPages.includes(key) || key === 'finance' || key === 'promoter-photos' || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
+      setActive(superAdminPages.includes(key) || fieldPages.includes(key) || financePages.includes(key) || key === 'promoter-issues' || key === 'promoter-photos' || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
     };
     sync(); window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
   }, []);
@@ -162,44 +170,72 @@ export default function App() {
   const isPromoterManager = user.role === 'PROMOTER_MANAGER';
   const isInventoryManager = user.role === 'INVENTORY_MANAGER';
   const isFinance = user.role === 'FINANCE';
+  const isAsm = user.role === 'ASM';
+  const canTrack = isAsm || isSuperAdmin || user.role === 'ADMIN';
   const canUseFinance = isFinance || isSuperAdmin || user.role === 'ADMIN';
-  const managerPages = isFinance ? ['finance'] : isPromoterManager ? ['dashboard', 'promoters', 'presence', 'promoter-photos'] :
+  const managerPages = isAsm ? fieldPages : isFinance ? financePages : isPromoterManager ? ['dashboard', 'promoters', 'presence', 'promoter-photos','promoter-issues'] :
     isInventoryManager ? ['dashboard', 'inventory-back-office', 'inventory-kiosk', 'inventory', 'products'] : null;
   const page = managerPages ? (managerPages.includes(active) ? active : managerPages[0]) :
     ((superAdminPages.includes(active) && !isSuperAdmin) || (active === 'finance' && !canUseFinance)) ? 'dashboard' : active;
   const inventoryView = inventoryViews[page];
+  const workspace = (fieldPages.includes(page) || page === 'field-users') ? 'field_ops' : financePages.includes(page) ? 'finance' : 'operations';
+  const WorkspaceIcon = workspace === 'field_ops' ? MapPin : workspace === 'finance' ? ChartNoAxesCombined : LayoutDashboard;
   const imported = () => setRevision(value => value + 1);
   const sidebarAction = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
   return <div className={`shell${collapsed ? ' collapsed' : ''}`}>
     <aside className="sidebar">
       <div className="sidebar-header">
-        <span className="sidebar-title">{isFinance ? 'Finance' : isPromoterManager ? 'Promoter Manager' : isInventoryManager ? 'Inventory Manager' : 'UDI Management'}</span>
+        <span className="sidebar-title">{isAsm ? 'ASM workspace' : isFinance ? 'Finance' : isPromoterManager ? 'Promoter Manager' : isInventoryManager ? 'Inventory Manager' : 'UDI Management'}</span>
         <button type="button" className="sidebar-toggle" title={sidebarAction} aria-label={sidebarAction}
           aria-expanded={!collapsed} aria-controls="admin-navigation" onClick={() => setCollapsed(value => !value)}>
           {collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
         </button>
       </div>
+      {canTrack && canUseFinance && <label className="workspace-switch" title="Switch workspace">
+        <span>Workspace</span>
+        <WorkspaceIcon aria-hidden="true"/>
+        <select aria-label="Workspace" value={workspace} onChange={event=>{
+          window.location.hash = { operations:'dashboard', finance:'finance-dashboard', field_ops:'field-dashboard' }[event.target.value];
+          if (window.matchMedia(compactSidebarQuery).matches) setCollapsed(true);
+        }}>
+          <option value="operations">Operations</option>
+          <option value="finance">Finance</option>
+          <option value="field_ops">Field Ops</option>
+        </select>
+      </label>}
       <nav id="admin-navigation" aria-label="Admin navigation" onClick={event => {
         if (event.target.closest('a') && window.matchMedia(compactSidebarQuery).matches) setCollapsed(true);
       }}>
-        <div className="navlabel">Workspace</div>
-        {!isFinance && <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink>}
-        {canUseFinance && <NavLink page={page} value="finance" icon={ChartNoAxesCombined}>Finance</NavLink>}
-        {!isFinance && <div className="navlabel">Operations</div>}
+        {workspace === 'finance' ? <>
+            <NavLink page={page} value="finance-dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
+            <NavLink page={page} value="finance" icon={ChartNoAxesCombined}>Reports &amp; imports</NavLink>
+          </> :
+          workspace === 'field_ops' ? <>
+            <NavLink page={page} value="field-dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
+            <div className="navlabel">Trackers</div>
+            <NavLink page={page} value="travel" icon={MapPin}>ASM Travel</NavLink>
+            <NavLink page={page} value="visibility" icon={Store}>Store Visibility</NavLink>
+            {isSuperAdmin && <NavLink page={page} value="field-users" icon={Users}>Users</NavLink>}
+          </> : <>
+        <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
+        <div className="navlabel">Operations</div>
         {Object.entries(modules).filter(([key]) => !managerPages || managerPages.includes(key)).map(([key, module]) =>
           <React.Fragment key={key}>
             {key === 'products' && <InventoryMenu view={inventoryView} collapsed={collapsed} />}
             <NavLink page={page} value={key} icon={icons[key]}>{module.title}</NavLink>
           </React.Fragment>
         )}
-        {!isFinance && !isInventoryManager && <NavLink page={page} value="promoter-photos" icon={Images}>Promoter Photos</NavLink>}
+        {!isInventoryManager && <NavLink page={page} value="promoter-photos" icon={Images}>Promoter Photos</NavLink>}
+        {!isInventoryManager && <NavLink page={page} value="promoter-issues" icon={ClipboardList}>Promoter Issues</NavLink>}
         {isSuperAdmin && <>
           <div className="navlabel">Administration</div>
           <NavLink page={page} value="inventory-management" icon={ChartNoAxesCombined}>Inventory Management</NavLink>
+          <NavLink page={page} value="users" icon={Users}>Users</NavLink>
           <NavLink page={page} value="admins" icon={ShieldCheck}>Admins</NavLink>
           <NavLink page={page} value="events" icon={ClipboardList}>Event Management</NavLink>
           <NavLink page={page} value="backup" icon={DatabaseBackup}>Backup</NavLink>
           <NavLink page={page} value="settings" icon={Settings}>Settings</NavLink>
+        </>}
         </>}
       </nav>
       <footer className="sidebar-footer">
@@ -211,14 +247,21 @@ export default function App() {
     </aside>
     <main className="content">
       {sessionError && <p className="error" role="alert">{sessionError}</p>}
-      {page === 'finance' ? <FinancePage key={user.id} /> : page === 'dashboard' ? (isPromoterManager ? <PromoterManagerDashboard key={user.id} /> :
+      {page === 'finance-dashboard' && canUseFinance ? <FinanceDashboard key={user.id}/> :
+        page === 'field-dashboard' && canTrack ? <FieldOpsDashboard key={user.id} year={fieldYear} setYear={setFieldYear}/> :
+        Object.hasOwn(trackers,page) && canTrack ? <React.Suspense fallback={<p role="status">Loading tracker…</p>}>
+          <FieldTrackers key={user.id+page} user={user} tracker={page} selectedYear={fieldYear} onYearChange={setFieldYear}/>
+        </React.Suspense> :
+        page === 'finance' ? <FinancePage key={user.id} /> : page === 'dashboard' ? (isPromoterManager ? <PromoterManagerDashboard key={user.id} /> :
         isInventoryManager ? <InventoryManagementPage key={user.id} managerView /> : <AnalyticsDashboard revision={revision} />) :
-        page === 'admins' ? <AdminsPage /> :
+        page === 'admins' ? <AdminsPage key="admins" /> :
+        page === 'users' || page === 'field-users' ? <AdminsPage key={page} mobile fieldOnly={page === 'field-users'} /> :
         page === 'inventory-management' ? <InventoryManagementPage key={user.id} /> :
         page === 'backup' ? <BackupPage key={user.id} /> :
         page === 'settings' ? <SettingsPage key={user.id} /> :
         page === 'events' ? <EventManagementPage onImported={imported} /> :
         page === 'presence' ? <PresencePage /> :
+        page === 'promoter-issues' ? <React.Suspense fallback={<p>Loading issues...</p>}><PromoterIssues /></React.Suspense> :
         page === 'promoter-photos' ? <PromoterPhotosPage /> :
         inventoryView ? <InventoryPage key={`inventory-${revision}`} view={inventoryView} /> : <>
           <div className="pagehead"><h1>{modules[page].title}</h1></div>

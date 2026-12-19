@@ -273,15 +273,17 @@ export default function PresencePage() {
       <div className="tablewrap" role="region" aria-label="Attendance table" tabIndex={0}><table>
         <thead><tr><th>Photo</th><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Punch-in time</th><th>Hours of work</th><th>Punch-out time</th><th>OT hours</th><th>Last GPS</th><th>Actions</th></tr></thead>
         <tbody>{visible.map(row => {
-          const photo = {kind:'PUNCH_IN',imageUrl:row.punchInPhotoUrl,promoterName:row.promoter,date:row.date};
+          const photos = (row.punchInPhotoUrls ?? [row.punchInPhotoUrl].filter(Boolean)).map(imageUrl => ({
+            kind:'PUNCH_IN', imageUrl, promoterName:row.promoter, date:row.date
+          }));
           const expanded = open.has(row.id);
           const detailsLabel = expanded ? 'Hide attendance details' : 'Show attendance details';
           const deleteLabel = `Delete attendance for ${row.promoter} on ${row.date}`;
           return <Fragment key={row.id}>
-          <tr><td>{photo.imageUrl ? <button type="button" className="presence-photo"
-            aria-label={`View punch-in photo for ${row.promoter} on ${row.date}`} onClick={() => setSelectedPhoto(photo)}>
+          <tr><td>{photos.length ? photos.map((photo,index) => <button key={photo.imageUrl} type="button" className="presence-photo"
+            aria-label={`View punch-in photo ${index+1} for ${row.promoter} on ${row.date}`} onClick={() => setSelectedPhoto(photo)}>
             <PhotoImage key={photo.imageUrl} photo={photo} thumbnail compact />
-          </button> : <span aria-label="No punch-in photo">—</span>}</td>
+          </button>) : <span aria-label="No punch-in photo">—</span>}</td>
             <td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>
             <td>{row.location || 'No kiosk assigned'}</td><td><PunchTime value={row.firstPunchInAt} day={row} /></td>
             <td><strong>{workDuration(row)}</strong></td>
