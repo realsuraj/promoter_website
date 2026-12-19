@@ -162,23 +162,28 @@ export function analyzeSales(sales, { from, to, kiosk, promoterId, locations, pr
   };
 }
 
-export function analyzeStock(products, kiosk) {
+export function analyzeStock(products, kiosk, closing = null) {
+  const historical = closing && new Map(closing.map(row => [JSON.stringify([row.productId, row.locationId]), row.stock]));
   const rows = [];
   const balances = [];
   for (const product of products) {
     if (statusOf(product) !== 'ACTIVE') continue;
     const minimum = numeric(product.minimumStock);
     for (const site of product.locationStocks || []) {
-      if (!withinKiosk(site.locationId, kiosk) || site.stock == null) continue;
-      const stock = numeric(site.stock);
+      if (!withinKiosk(site.locationId, kiosk)) continue;
+      const current = site.recorded === false || site.stock == null ? null : numeric(site.stock);
+      const stock = historical ? historical.get(JSON.stringify([product.id, site.locationId])) ?? null : current;
+      const status = stock == null ? 'missing' : stock === 0 ? 'out' : stock <= minimum ? 'low' : 'in';
       const row = { id: `${product.id}/${site.locationId}`, productId: product.id, locationId: site.locationId,
-        kiosk: site.locationName, name: product.name, detail: product.sku, stock, minimum };
+        kiosk: site.locationName, name: product.name, detail: product.sku, stock, current, minimum, status };
       balances.push(row);
-      if (stock === 0 || stock < minimum) rows.push(row);
+      if (status !== 'in') rows.push(row);
     }
   }
-  rows.sort((a, b) => Number(a.stock > 0) - Number(b.stock > 0) || (b.minimum - b.stock) - (a.minimum - a.stock) || a.name.localeCompare(b.name));
-  return { rows, balances, out: rows.filter(row => row.stock === 0).length };
+  const rank = { out: 0, low: 1, missing: 2 };
+  rows.sort((a, b) => rank[a.status] - rank[b.status] || (b.minimum - b.stock) - (a.minimum - a.stock) || a.name.localeCompare(b.name));
+  return { rows, balances, out: rows.filter(row => row.status === 'out').length,
+    missing: rows.filter(row => row.status === 'missing').length };
 }
 
 export function analyzePresence(rows, { kiosk, promoterId, ...period }) {

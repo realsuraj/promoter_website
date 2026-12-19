@@ -185,7 +185,7 @@ export function StockTimeline({ stock, period, kiosk, valid, revision, initialSt
       <label>Stock product<select value={productId || ''} onChange={event => setProduct(event.target.value)}>
         {options.map(row => <option key={row.id} value={row.productId}>{row.name}{row.detail ? ` · ${row.detail}` : ''}</option>)}
       </select></label>
-      {selected && <span className="dashboard-stock-balance"><strong>{count(selected.stock)}</strong> available now
+      {selected && <span className="dashboard-stock-balance"><strong>{selected.stock == null ? 'Stock not entered' : count(selected.stock) + ' available now'}</strong>
         <small>{count(selected.minimum)} minimum · {selected.kiosk}</small></span>}
     </div>
     {!valid ? <p className="dashboard-empty">Select a valid reporting period.</p>

@@ -21,12 +21,12 @@ function stockRows(products, officeStock) {
     const id = `${product.id}/${site.locationId}`;
     const { boxes = 0, looseMinis = 0 } = office.get(id) || {};
     const backOffice = BigInt(boxes) * BigInt(product.unitsPerBox || 0) + BigInt(looseMinis);
-    const kiosk = BigInt(site.stock);
-    const total = backOffice + kiosk;
+    const kiosk = site.recorded === false ? null : BigInt(site.stock);
+    const total = kiosk == null ? null : backOffice + kiosk;
     const officeAvailable = product.unitsPerBox > 0 || product.role === 'CHILD';
-    const kioskLow = kiosk === 0n || below(kiosk, product.minimumStock);
+    const kioskLow = kiosk != null && (kiosk === 0n || below(kiosk, product.minimumStock));
     const officeLow = officeAvailable && below(backOffice, product.backOfficeMinimumStock);
-    const totalLow = below(total, product.totalMinimumStock);
+    const totalLow = total != null && below(total, product.totalMinimumStock);
     return { id, product, site, boxes, looseMinis, backOffice, kiosk, total, officeAvailable, kioskLow, officeLow, totalLow,
       low: kioskLow || officeLow || totalLow };
   }));
@@ -37,6 +37,7 @@ function Card({ title, value, note, icon: Icon, tint }) {
 }
 
 function Balance({ amount, minimum, low }) {
+  if (amount == null) return <span>—</span>;
   return <span className={low ? 'inventory-review-low' : ''}><strong>{number(amount)}</strong><small>Min {number(minimum || 0)}</small></span>;
 }
 
@@ -150,7 +151,7 @@ export default function InventoryManagementPage({ managerView = false }) {
     {snapshotError && <p className="error" role="alert">Stock snapshot unavailable. {snapshotError}</p>}
     {activityError && <p className="error" role="alert">Activity comparison unavailable. {activityError}</p>}
     <div className="dashboard-kpis">
-      <Card title="Kiosk stock alerts" icon={AlertTriangle} tint="gold" value={snapshot ? number(rows.filter(row => row.kioskLow).length) : '—'} note="Current active product/location balances" />
+      <Card title="Kiosk stock alerts" icon={AlertTriangle} tint="gold" value={snapshot ? number(rows.filter(row => row.kioskLow).length) : '—'} note={snapshot ? number(rows.filter(row => row.kiosk == null).length) + ' balances not entered' : 'Current active product/location balances'} />
       <Card title="Back-office alerts" icon={Warehouse} value={snapshot ? number(rows.filter(row => row.officeLow).length) : '—'} note="Currently at or below minimum" />
       {managerView ? <>
         <Card title="Combined stock alerts" icon={AlertTriangle} tint="lilac" value={snapshot ? number(rows.filter(row => row.totalLow).length) : '—'} note="Kiosk plus back-office minimum" />
@@ -175,7 +176,7 @@ export default function InventoryManagementPage({ managerView = false }) {
           <td><strong>{row.product.name}</strong><small>{row.product.sku} · {row.product.role === 'CHILD' ? 'Minis' : 'Units'}</small></td><td>{row.site.locationName}</td>
           <td>{row.product.unitsPerBox > 0 ? number(row.boxes) : '—'}{row.product.unitsPerBox > 0 && <small>{number(row.product.unitsPerBox)} per box</small>}</td><td>{row.officeAvailable ? number(row.looseMinis) : '—'}</td>
           <td>{row.officeAvailable ? <Balance amount={row.backOffice} minimum={row.product.backOfficeMinimumStock} low={row.officeLow} /> : '—'}</td><td><Balance amount={row.kiosk} minimum={row.product.minimumStock} low={row.kioskLow} /></td><td><Balance amount={row.total} minimum={row.product.totalMinimumStock} low={row.totalLow} /></td>
-          <td><span className={'inventory-review-tag ' + (row.low ? 'inventory-review-low' : '')}>{row.kiosk === 0n ? 'Kiosk empty' : row.low ? 'Low stock' : 'No alert'}</span></td><td><button className="plain" onClick={() => setFocus({ productId: row.product.id, locationId: row.site.locationId, id: row.id })}>View trend</button></td>
+          <td><span className={'inventory-review-tag ' + (row.low ? 'inventory-review-low' : '')}>{row.kiosk == null ? 'Kiosk stock not entered' : row.kiosk === 0n ? 'Kiosk empty' : row.low ? 'Low stock' : 'No alert'}</span></td><td><button className="plain" onClick={() => setFocus({ productId: row.product.id, locationId: row.site.locationId, id: row.id })}>View trend</button></td>
         </tr>)}
         {!visibleRows.length && <tr><td colSpan={9} className="empty">{loading ? 'Loading stock…' : 'No balances match the filters.'}</td></tr>}
       </tbody></table></div>

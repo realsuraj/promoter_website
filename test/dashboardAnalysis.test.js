@@ -1,7 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { saleDateKey, saleTimeKey } from '../src/core/businessTime.js';
-import { analyzePresence, analyzeSales, analyzeStockHistory, dayDate, latestProductSaleDate, offsetDate, prepareDashboardSales, rangeLength, shareBreakdown } from '../src/features/dashboardAnalysis.js';
+import { analyzePresence, analyzeSales, analyzeStock, analyzeStockHistory, dayDate, latestProductSaleDate, offsetDate, prepareDashboardSales, rangeLength, shareBreakdown } from '../src/features/dashboardAnalysis.js';
+
+test('stock watch distinguishes missing balances, zero and the minimum at each cutoff', () => {
+  const products = [{ id: 'p', name: 'Pack', status: 'Active', minimumStock: 5, locationStocks: [
+    { locationId: 'a', stock: 0, recorded: false }, { locationId: 'b', stock: 0, recorded: true },
+    { locationId: 'c', stock: 5 }, { locationId: 'd', stock: 6 },
+  ] }];
+  const today = analyzeStock(products, '');
+  assert.deepEqual(today.balances.map(r => r.status), ['missing', 'out', 'low', 'in']);
+  assert.deepEqual([today.out, today.missing, today.rows.length], [1, 1, 3]);
+  const past = analyzeStock(products, '', [
+    { productId: 'p', locationId: 'a', stock: 7 }, { productId: 'p', locationId: 'd', stock: 0 },
+  ]);
+  assert.deepEqual(past.balances.map(r => r.stock), [7, null, null, 0]);
+  assert.deepEqual(past.balances.map(r => r.current), [null, 0, 5, 6]);
+  assert.equal(analyzeStock(products, 'b', []).missing, 1);
+});
 
 const period = { from: '2026-12-17', to: '2026-12-18', grouping: '1' };
 const maps = { locations: new Map(), promoters: new Map(), products: new Map() };
@@ -90,7 +106,7 @@ test('child pieces across packs count once per order without changing sold units
   assert.deepEqual(stats.products[0].children.map(row => [row.units, row.orders]), [[6, 1]]);
 });
 
-test('latest product fallback uses the latest earlier confirmed sale with items in the same kiosk and promoter scope', () => {
+test('earlier product sales are available for navigation but excluded from empty periods', () => {
   const rows = prepareDashboardSales([
     sale('latest', '2026-12-15T18:30:00Z', [pack('box', 1)]),
     sale('older', '2026-12-15T04:00:00Z', [pack('box', 1)]),
@@ -101,6 +117,9 @@ test('latest product fallback uses the latest earlier confirmed sale with items 
     { ...sale('review', '2026-12-16T13:00:00Z', [pack('box', 1)]), status: 'REQUIRES_REVIEW' },
   ]);
   const scope = { kiosk: 'k', promoterId: 'p' };
+  const empty = analyzeSales(rows, { ...maps, ...scope, from: '2026-12-18', to: '2026-12-18', grouping: '1' });
+  assert.deepEqual(empty.products, []);
+  assert.deepEqual(empty.variants, []);
   assert.equal(latestProductSaleDate(rows, { ...scope, before: '2026-12-17' }), '2026-12-16');
   assert.equal(latestProductSaleDate(rows, { ...scope, before: '2026-12-16' }), '2026-12-15');
   assert.equal(latestProductSaleDate(rows, { ...scope, before: '2026-12-15' }), null);
