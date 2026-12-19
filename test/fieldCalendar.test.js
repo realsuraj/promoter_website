@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calendar, filterRows, examples, dates } from '../src/features/fieldCalendar.js';
+import { calendar, filterRows, examples, dates, monthDays, monthRows } from '../src/features/fieldCalendar.js';
+
+test('month grid starts on Monday and monthly results include overlapping records once',()=>{
+  const feb=monthDays(2024,2);
+  assert.equal(feb[3],'2024-02-01');
+  assert.equal(feb.filter(Boolean).length,29);
+  assert.equal(monthDays(2026,2).filter(Boolean).length,28);
+  const row={start:'2025-12-30',end:'2026-02-01'};
+  assert.deepEqual(monthRows([row],2026,1),[row]);
+  assert.deepEqual(monthRows([row],2026,2),[row]);
+  assert.deepEqual(monthRows([row],2026,3),[]);
+});
 
 test('48 blocks include leap day, week boundaries and adjacent years without copying entries',()=>{
   const row={serial:13,start:'2024-02-29',end:'2024-03-08'};

@@ -6,6 +6,20 @@ export const statuses = {
   visibility: ['Planned','Live','Completed','Not executed'],
 };
 export const pad = n => String(n).padStart(2,'0');
+export function monthRows(rows,year,month) {
+  if (!month) return rows;
+  const key=year+'-'+pad(month);
+  return rows.filter(row=>row.start.slice(0,7)<=key && row.end.slice(0,7)>=key);
+}
+
+export function monthDays(year,month) {
+  const offset=(new Date(Date.UTC(year,month-1,1)).getUTCDay()+6)%7;
+  const last=new Date(Date.UTC(year,month,0)).getUTCDate();
+  return Array.from({length:Math.ceil((offset+last)/7)*7},(_,i)=>{
+    const day=i-offset+1;
+    return day<1 || day>last ? null : year+'-'+pad(month)+'-'+pad(day);
+  });
+}
 export const tone = status => status === 'Planned' ? 'ft-gold' : ['Cancelled','Not executed'].includes(status) ? 'ft-red' : 'ft-green';
 export const dayLabel = date => Number(date.slice(8)) + ' ' + months[Number(date.slice(5,7))-1];
 export function dates({start,end}) {
