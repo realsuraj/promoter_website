@@ -223,20 +223,17 @@ function ChildProductSales({ stats }) {
   </DashboardPanel>;
 }
 
-function ProductPerformance({ stats, latest, mode, onMode }) {
+function ProductPerformance({ stats, latest, onViewDate, mode, onMode }) {
   const [sku, setSku] = useState('');
   const [sort, setSort] = useState('units');
   const variants = mode === 'variants';
   const sortKey = variants && sort === 'revenue' ? 'units' : sort;
-  const source = latest?.sales ?? stats;
-  const products = variants ? source.variants : source.products;
+  const products = variants ? stats.variants : stats.products;
   const skuOptions = new Map(products.filter(row => row.detail).map(row => [row.detail, row.name]));
   const selectedSku = skuOptions.has(sku) ? sku : '';
   const rows = products.filter(row => !selectedSku || row.detail === selectedSku)
     .sort((a, b) => b[sortKey] - a[sortKey] || b.units - a.units || b.lastSold - a.lastSold || a.name.localeCompare(b.name));
-  const subtitle = latest
-    ? 'No product sales in the selected period. Showing latest sales from ' + date(latest.date) + ' (IST).'
-    : variants ? 'Child pieces from confirmed pack sales' : 'Sold products and their recorded pack contents';
+  const subtitle = variants ? 'Child pieces from confirmed pack sales' : 'Sold products and their recorded pack contents';
   return <DashboardPanel title="Product performance" subtitle={subtitle}
     link="#products" linkLabel="Products" className="dashboard-products">
     <div className="dashboard-filter-fields dashboard-chart-tools">
@@ -254,6 +251,7 @@ function ProductPerformance({ stats, latest, mode, onMode }) {
         <option value="lastSold">Most recent sale</option>
       </select></label>
     </div>
+    {latest && <button className="plain" type="button" onClick={() => onViewDate(latest, latest)}>View sales on {date(latest)}</button>}
     <DashboardTable key={mode} label="Product performance" rows={rows} empty="No product lines match this selection." columns={[
       { label: variants ? 'Child variant' : 'Product', render: row => <>
         {nameCell(row)}
@@ -287,23 +285,43 @@ function TopLocationSales({ kiosks, onSelect }) {
   </DashboardPanel>;
 }
 
-function StockWatch({ stock, loading, updated, onHistory }) {
+function StockWatch({ products, kiosk, loading, updated, onHistory, cutoff, revision }) {
   const [filter, setFilter] = useState('all');
-  const rows = stock?.rows.filter(row => filter === 'all' || (filter === 'out' ? row.stock === 0 : row.stock > 0));
-  return <DashboardPanel title="Kiosk stock watch" subtitle={updated ? 'Current snapshot · ' + refreshDate.format(updated) + ' IST' : 'Current stock for active products'}
+  const [result, setResult] = useState(null);
+  const past = cutoff && cutoff < todayKey();
+  useEffect(() => {
+    if (!past) return;
+    const controller = new AbortController();
+    request('/admin/kiosk-stock-closing?date=' + cutoff, 'GET', undefined, true, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setResult({ cutoff, revision, data }); })
+      .catch(() => { if (!controller.signal.aborted) setResult({ cutoff, revision, error: true }); });
+    return () => controller.abort();
+  }, [past, cutoff, revision]);
+  const report = past && result?.cutoff === cutoff && result.revision === revision ? result : null;
+  const stock = useMemo(() => products && cutoff && (!past || report?.data)
+    ? analyzeStock(products, kiosk, report?.data) : null, [products, kiosk, cutoff, past, report]);
+  const rows = filter === 'in' ? stock?.balances.filter(row => row.status === 'in')
+    : stock?.rows.filter(row => filter === 'all' || filter === row.status);
+  const missing = past ? 'No balance recorded' : 'Stock not entered';
+  const subtitle = past ? 'Closing stock on ' + date(cutoff) + ' (IST) · Current active products and minimums'
+    : cutoff && updated ? 'Current stock · ' + refreshDate.format(updated) + ' IST' : '';
+  return <DashboardPanel title="Kiosk stock watch" subtitle={subtitle}
     link="#inventory-kiosk" linkLabel="Inventory">
-      {!stock ? <Empty>{loading ? 'Loading stock…' : 'Stock data is unavailable.'}</Empty> : <>
-        <div className="dashboard-presets dashboard-chart-tools dashboard-stock-filters" role="group" aria-label="Stock exceptions">
+      {!stock ? <Empty>{!cutoff ? 'Select a valid reporting period.' : loading || (past && !report) ? 'Loading stock…' : 'Stock data is unavailable. Use Refresh to retry.'}</Empty> : <>
+        <div className="dashboard-presets dashboard-chart-tools dashboard-stock-filters" role="group" aria-label="Stock status">
           {[['all', 'All exceptions', stock.rows.length], ['out', 'Out of stock', stock.out],
-            ['low', 'Below minimum', stock.rows.length - stock.out]].map(([id, label, total]) =>
+            ['low', 'Low stock', stock.rows.length - stock.out - stock.missing],
+            ['in', 'In stock', stock.balances.length - stock.rows.length],
+            ['missing', missing, stock.missing]].map(([id, label, total]) =>
             <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label} ({count(total)})</button>)}
         </div>
-        <DashboardTable key={filter} label="Kiosk stock exceptions" rows={rows} empty="No stock exceptions in this selection." columns={[
+        <DashboardTable key={filter} label="Kiosk stock balances" rows={rows} empty="No balances match this selection." columns={[
           { label: 'Product', render: row => <><button type="button" className="dashboard-text-button"
             title={'View stock history for ' + row.name} onClick={() => onHistory(row)}>{row.name}</button><small>{row.kiosk}</small></> },
-          { label: 'In stock', numeric: true, render: row => <strong className={row.stock === 0 ? 'dashboard-stock-out' : undefined}>{count(row.stock)}</strong> },
+          { label: past ? 'Closing stock' : 'Current stock', numeric: true, render: row => <strong className={row.stock === 0 ? 'dashboard-stock-out' : undefined}>{row.stock == null ? missing : count(row.stock)}</strong> },
+          ...(past ? [{ label: 'Current stock', numeric: true, render: row => row.current == null ? 'Not entered' : count(row.current) }] : []),
           { label: 'Minimum', numeric: true, render: row => count(row.minimum) },
-          { label: 'Shortfall', numeric: true, render: row => count(Math.max(0, row.minimum - row.stock)) },
+          { label: 'Shortfall', numeric: true, render: row => row.stock == null ? '—' : count(Math.max(0, row.minimum - row.stock)) },
         ]} />
       </>}
   </DashboardPanel>;
@@ -425,14 +443,8 @@ export default function AnalyticsDashboard({ revision }) {
   }), [valid, prepared, period.from, period.to, salesGrouping, kiosk, promoterId, locationNames, promoterNames, productNames]);
   const latestProducts = useMemo(() => {
     if (!stats || stats.products.length) return null;
-    const latestDate = latestProductSaleDate(prepared, { before: scopedPeriod.from, kiosk, promoterId });
-    if (!latestDate) return null;
-    const sales = analyzeSales(prepared, {
-      from: latestDate, to: latestDate, grouping: '1', kiosk, promoterId,
-      locations: locationNames, promoters: promoterNames, products: productNames,
-    });
-    return { date: latestDate, sales };
-  }, [stats, prepared, scopedPeriod.from, kiosk, promoterId, locationNames, promoterNames, productNames]);
+    return latestProductSaleDate(prepared, { before: scopedPeriod.from, kiosk, promoterId });
+  }, [stats, prepared, scopedPeriod.from, kiosk, promoterId]);
   const stock = useMemo(() => data.products && analyzeStock(data.products, kiosk), [data.products, kiosk]);
   const focusedStock = stock?.balances.find(row => row.id === stockFocus?.id);
   const presence = useMemo(() => attendance?.rows && analyzePresence(attendance.rows, {
@@ -467,12 +479,13 @@ export default function AnalyticsDashboard({ revision }) {
         period={scopedPeriod} kiosk={kiosk} valid={valid} revision={refresh} />
         : <Empty>{loading ? 'Loading stock…' : 'Stock data is unavailable.'}</Empty>}
     </DashboardPanel>,
-    stockWatch: <StockWatch stock={stock} loading={loading} updated={data.updated} onHistory={inspectStock} />,
+    stockWatch: <StockWatch products={data.products} kiosk={kiosk} cutoff={valid ? period.to : null} revision={refresh}
+      loading={loading} updated={data.updated} onHistory={inspectStock} />,
     kiosks: salesWidget('Kiosk performance', <SalesBreakdown title="Kiosk performance" entity="Kiosk" rows={stats?.kiosks}
       onSelect={setKiosk} link="#locations" />),
     promoters: salesWidget('Promoter performance', <SalesBreakdown title="Promoter performance" entity="Promoter" rows={stats?.promoters}
       onSelect={setPromoterId} link="#promoters" />),
-    products: salesWidget('Product performance', <ProductPerformance stats={stats} latest={latestProducts} mode={preferences.productMode}
+    products: salesWidget('Product performance', <ProductPerformance stats={stats} latest={latestProducts} onViewDate={selectRange} mode={preferences.productMode}
       onMode={value => setOption('productMode', value)} />),
   };
 

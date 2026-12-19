@@ -245,12 +245,13 @@ export default function InventoryPage({ view }) {
             {location && locationProducts.map(product => {
               const stock = kioskStock(product, location.id);
               const minimum = product.minimumStock ?? 0;
-              const draft = stockDrafts[product.id]?.stock ?? stock;
+              const missing = product.locationStocks?.find(site => site.locationId === location.id)?.recorded === false;
+              const draft = stockDrafts[product.id]?.stock ?? (missing ? '' : stock);
               const minimumDraft = minimumDrafts[product.id] ?? minimum;
               return <tr key={product.id}>
                 <td>{product.name}{product.status === 'Inactive' && <small className="inventory-inactive">Inactive</small>}</td>
                 <td>{product.sku || '—'}</td>
-                <td><strong>{stock}</strong> {productUnit(product)}</td>
+                <td><strong>{missing ? 'Not entered' : stock + ' ' + productUnit(product)}</strong></td>
                 <td><div className="minimum-stock-edit"><input aria-label={`Minimum quantity for ${product.name}`}
                   type="number" min="0" max={MAX_STOCK} step="1" value={minimumDraft} disabled={kioskDisabled}
                   onChange={event => setMinimumDrafts(current => ({ ...current, [product.id]: event.target.value }))} />
@@ -262,7 +263,7 @@ export default function InventoryPage({ view }) {
                     const value = event.target.value;
                     setStockDrafts(current => ({ ...current, [product.id]: { stock: value, expectedStock: current[product.id]?.expectedStock ?? stock } }));
                   }} /></td>
-                <td><div className="inventory-actions"><button className="blue" disabled={kioskDisabled || !validQuantity(draft) || Number(draft) === stock}
+                <td><div className="inventory-actions"><button className="blue" disabled={kioskDisabled || !validQuantity(draft) || (!missing && Number(draft) === stock)}
                   onClick={() => void saveKiosk(product)}><Save />{busy === `kiosk-${product.id}` ? 'Saving…' : 'Save stock'}</button>
                   <button className="plain" disabled={kioskDisabled || !validQuantity(draft)} onClick={() => void saveKiosk(product, false, true)}>Record physical count</button></div></td>
               </tr>;
