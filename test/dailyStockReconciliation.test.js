@@ -5,6 +5,17 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { todayKey } from '../src/features/dashboardAnalysis.js';
+import { stockPeriod } from '../src/features/stockPeriod.js';
+
+test('calendar periods include just the chosen day, Monday week or month through today', () => {
+  const range = (mode, date) => stockPeriod(mode, date, '2026-12-19');
+  assert.deepEqual(range('Daily', '2026-12-02'), { from: '2026-12-02', to: '2026-12-02' });
+  assert.deepEqual(range('Weekly', '2026-01-04'), { from: '2025-12-29', to: '2026-01-04' });
+  assert.deepEqual(range('Weekly', '2026-12-14'), { from: '2026-12-14', to: '2026-12-19' });
+  assert.deepEqual(range('Monthly', '2024-02-12'), { from: '2024-02-01', to: '2024-02-29' });
+  assert.deepEqual(range('Monthly', '2026-12-01'), { from: '2026-12-01', to: '2026-12-19' });
+  assert.deepEqual(range('Daily', ''), { from: '', to: '' });
+});
 
 test('daily reconciliation renders before the inventory snapshot and report load', async () => {
   const server = await createServer({
@@ -22,9 +33,9 @@ test('daily reconciliation renders before the inventory snapshot and report load
     assert.match(renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [], revision: 0, period, setPeriod: () => {} })), /Select a kiosk and valid date/);
     const initial = renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [{ id: 'kiosk', name: 'Kiosk A' }], revision: 1, period, setPeriod: () => {} }));
     assert.match(initial, /Loading reconciliation/);
-    assert.match(initial, /From \(IST\)/);
-    assert.match(initial, /To \(IST\)/);
-    assert.match(initial, /Last 30 days/);
+    assert.match(initial, /aria-pressed="true">Daily/);
+    assert.match(initial, /Weekly/);
+    assert.match(initial, /Monthly/);
     const { default: InventoryManagementPage } = await server.ssrLoadModule('/src/features/InventoryManagementPage.jsx');
     const managerDashboard = renderToStaticMarkup(React.createElement(InventoryManagementPage, { managerView: true }));
     assert.match(managerDashboard, /Inventory Manager Dashboard/);
@@ -32,8 +43,8 @@ test('daily reconciliation renders before the inventory snapshot and report load
     assert.doesNotMatch(managerDashboard, /Inventory activity by account|Inventory change ledger|Apply period|Stock trend from/);
     const ownerDashboard = renderToStaticMarkup(React.createElement(InventoryManagementPage));
     assert.doesNotMatch(ownerDashboard, /Activity from|Activity to|Apply period/);
-    assert.match(ownerDashboard, /From \(IST\)/);
-    assert.match(ownerDashboard, /To \(IST\)/);
+    assert.match(ownerDashboard, /Date \(IST\)/);
+    assert.doesNotMatch(ownerDashboard, /Last 30 days/);
     const { default: PromoterManagerDashboard } = await server.ssrLoadModule('/src/features/PromoterManagerDashboard.jsx');
     const promoterDashboard = renderToStaticMarkup(React.createElement(PromoterManagerDashboard));
     assert.match(promoterDashboard, /Promoter Manager Dashboard/);
