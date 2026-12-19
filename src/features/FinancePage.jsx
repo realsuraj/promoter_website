@@ -139,7 +139,7 @@ export default function FinancePage() {
   exportQuery.set('compressed', String(compressed));
   const display = reportLoading ? null : report;
   return <div className="finance-page" role="region" aria-labelledby="finance-title" tabIndex={0}>
-    <div className="pagehead"><h1 id="finance-title">Finance</h1></div>
+    <div className="pagehead"><h1 id="finance-title">Finance reports &amp; imports</h1></div>
     <section className="panel finance-controls" aria-label="Finance filters and export">
       <form onSubmit={event => {
         event.preventDefault();

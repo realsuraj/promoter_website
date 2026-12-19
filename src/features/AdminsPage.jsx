@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { repository } from '../core/api.js';
 
-const roleNames = { SUPER_ADMIN: 'Super admin', ADMIN: 'Admin', PROMOTER_MANAGER: 'Promoter manager', INVENTORY_MANAGER: 'Inventory manager', FINANCE: 'Finance' };
-const assignableRoles = ['PROMOTER_MANAGER', 'INVENTORY_MANAGER', 'FINANCE'];
+const roleNames = { SUPER_ADMIN: 'Super admin', ADMIN: 'Admin', PROMOTER_MANAGER: 'Promoter manager', INVENTORY_MANAGER: 'Inventory manager', FINANCE: 'Finance', ASM: 'Area sales manager (ASM)' };
+const assignableRoles = ['PROMOTER_MANAGER', 'INVENTORY_MANAGER', 'FINANCE', 'ASM'];
 
 export default function AdminsPage() {
   const repo = useMemo(() => repository('admins'), []);
@@ -27,7 +27,7 @@ export default function AdminsPage() {
     (admin.name + ' ' + admin.login).toLowerCase().includes(query.trim().toLowerCase()));
 
   const editing = Boolean(draft?.id);
-  const roleEditable = !editing || assignableRoles.includes(draft.role);
+  const roleEditable = !editing || ['PROMOTER_MANAGER', 'INVENTORY_MANAGER'].includes(draft.role);
   const dialogTitle = editing ? 'Edit account' : 'Create account';
 
   function openEditor(admin) {
@@ -91,7 +91,7 @@ export default function AdminsPage() {
             <label>Full name<input autoFocus required maxLength={160} autoComplete="name" value={draft.name} disabled={saving} onChange={event => field('name',event.target.value)} /></label>
             <label>Username<input required maxLength={120} pattern="[A-Za-z0-9][A-Za-z0-9._@\-]*" autoComplete="off" value={draft.login} disabled={saving} onChange={event => field('login',event.target.value)} /></label>
             <label>Role<select value={draft.role} disabled={saving || !roleEditable} onChange={event => field('role', event.target.value)}>
-              {(roleEditable ? assignableRoles : [draft.role]).map(role => <option key={role} value={role}>{roleNames[role] ?? role}</option>)}
+              {(!editing ? assignableRoles : roleEditable ? assignableRoles.slice(0, 2) : [draft.role]).map(role => <option key={role} value={role}>{roleNames[role] ?? role}</option>)}
             </select>{editing && roleEditable && <small>Changing the role signs this user out.</small>}</label>
             {!editing && <label>Initial password<input required type="password" minLength={12} maxLength={72} autoComplete="new-password" value={draft.password} disabled={saving} onChange={event => field('password',event.target.value)} /><small>At least 12 characters.</small></label>}
           </div>
