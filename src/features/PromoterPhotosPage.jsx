@@ -4,7 +4,7 @@ import { readPromoterPhoto, request } from '../core/api.js';
 import './promoter-photos.css';
 
 const photoType = photo => ({
-  ISSUE:'Issue report', PROFILE: 'Profile photo', WORK: 'Work photo', PUNCH_IN: 'Punch-in photo',
+  ISSUE:'Issue report', PROFILE: 'Profile photo', WORK: 'Work photo', PUNCH_IN: 'Attendance photo',
 })[photo.kind];
 const photoTime = (value, zone) => new Intl.DateTimeFormat('en-IN', {
   dateStyle:'medium', timeStyle:'short', timeZone:zone || 'Asia/Kolkata',
@@ -112,7 +112,7 @@ export default function PromoterPhotosPage() {
     <div className="photo-toolbar">
       <label>Photo type <select value={kind} onChange={event => setKind(event.target.value)}>
         <option value="">All photos</option><option value="WORK">Work photos</option><option value="PROFILE">Profile photos</option>
-        <option value="ISSUE">Issue reports</option><option value="PUNCH_IN">Punch-in photos</option>
+        <option value="ISSUE">Issue reports</option><option value="PUNCH_IN">Attendance photos</option>
       </select></label>
       <button className="plain" type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw />Refresh</button>
     </div>
