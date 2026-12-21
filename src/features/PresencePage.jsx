@@ -245,7 +245,7 @@ export default function PresencePage() {
     finally { setExporting(false); }
   }
   return <>
-    <div className="pagehead"><div><h1>Promoter Presence</h1><p>Daily attendance and saved GPS records</p></div></div>
+    <div className="pagehead"><div><h1>Promoter Presence</h1><p>Daily attendance and saved GPS records</p></div><a href="#promoter-breaks">View promoter breaks</a></div>
     <section className="panel table-panel presence-panel">
       <div className="table-controls">
         <div className="toolbar presence-toolbar">

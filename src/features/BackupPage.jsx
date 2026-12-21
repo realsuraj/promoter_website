@@ -51,20 +51,20 @@ export default function BackupPage() {
   return <>
     <div className="pagehead">
       <div>
-        <h1>Backup</h1>
-        <p>Download the kiosk database and promoter photos in one ZIP. Save an archive for recovery or restore its data using the separate restore action.</p>
+        <h1>Database backup</h1>
+        <p>Create and download a PostgreSQL .dump file.</p>
       </div>
     </div>
-    <section className="panel" aria-label="Full backup">
+    <section className="panel" aria-label="Database backup">
       <div className="toolbar">
         <button type="button" className="blue" disabled={preparing || backup === undefined} onClick={createBackup}>
-          <DatabaseBackup aria-hidden="true" />{preparing ? 'Preparing backup…' : 'Create full backup'}
+          <DatabaseBackup aria-hidden="true" />{preparing ? 'Preparing backup…' : 'Create database backup'}
         </button>
-        <a className="backup-download" href={fullBackup.updateUrl}>
-          <Upload aria-hidden="true" size={16} /> Save or restore backup
+        <a className="backup-download" href={fullBackup.restoreUrl}>
+          <Upload aria-hidden="true" size={16} /> Restore database
         </a>
         {!starting && backup?.state === 'READY' && <a className="backup-download" href={fullBackup.downloadUrl(backup.id)} download={backup.filename}>
-          <Download aria-hidden="true" size={16} /> Download backup ZIP
+          <Download aria-hidden="true" size={16} /> Download .dump
         </a>}
       </div>
       <div className="toolbar" aria-live="polite">

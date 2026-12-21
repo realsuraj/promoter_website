@@ -116,23 +116,25 @@ export default function PromoterPhotosPage() {
       </select></label>
       <button className="plain" type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw />Refresh</button>
     </div>
-    {error && <p role="alert" className="error">{error}</p>}
-    {!photos.length && <p className="photo-empty" role="status">{loading ? 'Loading photos…' : error ? '' : 'No photos uploaded yet.'}</p>}
-    <div className="photo-grid">
-      {photos.map(photo => <article className="panel photo-card" key={photo.id}>
-        <button className="photo-preview" type="button" onClick={() => setSelected(photo)}
-          aria-label={`View ${photoType(photo).toLowerCase()} by ${photo.promoterName}`}><PhotoImage photo={photo} thumbnail /></button>
-        <div className="photo-card-body">
-          <h2>{photo.promoterName}</h2>
-          <p>{photo.employeeCode} · {photo.locationName || 'Unassigned'}</p>
-          <p>{photoType(photo)} · {photoTime(photo.capturedAt || photo.uploadedAt, photo.timezone)}</p>
-          <PhotoLocation photo={photo} />
-        </div>
-      </article>)}
-    </div>
-    {next && <button type="button" className="plain photo-more" disabled={loading} onClick={() => void load(kind,next)}>
-      {loading ? 'Loading photos…' : 'Load more'}
-    </button>}
+    <section className="photo-gallery" aria-label="Photo gallery" tabIndex={0}>
+      {error && <p role="alert" className="error">{error}</p>}
+      {!photos.length && <p className="photo-empty" role="status">{loading ? 'Loading photos…' : error ? '' : 'No photos uploaded yet.'}</p>}
+      <div className="photo-grid">
+        {photos.map(photo => <article className="panel photo-card" key={photo.id}>
+          <button className="photo-preview" type="button" onClick={() => setSelected(photo)}
+            aria-label={`View ${photoType(photo).toLowerCase()} by ${photo.promoterName}`}><PhotoImage photo={photo} thumbnail /></button>
+          <div className="photo-card-body">
+            <h2>{photo.promoterName}</h2>
+            <p>{photo.employeeCode} · {photo.locationName || 'Unassigned'}</p>
+            <p>{photoType(photo)} · {photoTime(photo.capturedAt || photo.uploadedAt, photo.timezone)}</p>
+            <PhotoLocation photo={photo} />
+          </div>
+        </article>)}
+      </div>
+      {next && <button type="button" className="plain photo-more" disabled={loading} onClick={() => void load(kind,next)}>
+        {loading ? 'Loading photos…' : 'Load more'}
+      </button>}
+    </section>
     {selected && <PhotoDetails photo={selected} onClose={() => setSelected(null)} />}
   </>;
 }

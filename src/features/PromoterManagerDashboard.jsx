@@ -3,6 +3,7 @@ import { Clock, MapPin, RefreshCw, ScanLine, Users } from 'lucide-react';
 import { repository, request } from '../core/api.js';
 import { analyzePresence, offsetDate, rangeLength, todayKey } from './dashboardAnalysis.js';
 import { PromoterActivity } from './DashboardCharts.jsx';
+import KioskPresenceCharts, { KioskInKpi } from './KioskPresenceCharts.jsx';
 import './analytics-dashboard.css';
 import './inventory-management.css';
 
@@ -63,6 +64,7 @@ export default function PromoterManagerDashboard() {
   for (const row of presence?.promoters || []) if (!comparison.has(row.id)) comparison.set(row.id, people.get(row.id) || { id: row.id, name: row.name, employeeCode: row.detail });
   const rows = [...comparison.values()].sort((a, b) => (records.get(b.id)?.verified || 0) - (records.get(a.id)?.verified || 0) || a.name.localeCompare(b.name));
   const activeWithLocation = activePromoters.filter(row => row.locationId).length;
+  const attendanceEmpty = !valid ? 'Select a valid date range.' : attendanceError ? 'Attendance unavailable.' : 'Loading attendance…';
   function selectPeriod(length) { setPeriod({ from: offsetDate(today, 1 - length), to: today, grouping: 'auto' }); }
   function setDates(from, to) { setPeriod(current => ({ ...current, from, to })); }
 
@@ -82,17 +84,20 @@ export default function PromoterManagerDashboard() {
     </section>
     {rosterError && <p className="error" role="alert">Roster unavailable. {rosterError}</p>}
     {attendanceError && valid && <p className="error" role="alert">Attendance unavailable. {attendanceError}</p>}
-    <div className="dashboard-kpis">
+    <div className="dashboard-kpis dashboard-kpis-five">
       <Card title="Active promoters" icon={Users} tint="sky" value={roster ? count(activePromoters.length) : '—'} note={roster ? `${count(activeWithLocation)} assigned to a kiosk` : 'Current roster'} />
       <Card title="Recorded activity" icon={ScanLine} value={presence ? count(presence.recorded) : '—'} note="Promoters with reported or verified time" />
       <Card title="Reported work time" icon={Clock} tint="lilac" value={presence ? hours(presence.work) : '—'} note="Selected period" />
       <Card title="Verified kiosk time" icon={MapPin} tint="gold" value={presence ? hours(presence.verified) : '—'} note={presence ? `${count(presence.endedShifts - presence.belowTarget)} of ${count(presence.endedShifts)} ended shifts met target` : 'Selected period'} />
+      <KioskInKpi presence={presence} unavailable={attendanceEmpty} />
     </div>
-    <div className="manager-dashboard-actions"><a href="#promoters">Manage promoters</a><a href="#presence">View presence records</a><a href="#promoter-photos">Review promoter photos</a></div>
+    <div className="manager-dashboard-actions"><a href="#promoters">Manage promoters</a><a href="#presence">View presence records</a><a href="#promoter-breaks">Manage promoter breaks</a><a href="#promoter-photos">Review promoter photos</a></div>
     <section className="panel dashboard-panel inventory-review-section">
       <header className="dashboard-panel-heading"><div><h2>Promoter attendance and working time</h2><p>Compare activity across promoters and days using saved attendance evidence.</p></div></header>
-      {presence ? <PromoterActivity presence={presence} view={view} onView={setView} metric={metric} onMetric={setMetric} onDrill={setDates} onPromoter={setPromoterId} promoterId={promoterId} scope={scope}/> : <p className="dashboard-empty">{!valid ? 'Select a valid date range.' : attendanceError ? 'Attendance unavailable.' : 'Loading attendance…'}</p>}
+      {presence ? <PromoterActivity presence={presence} view={view} onView={setView} metric={metric} onMetric={setMetric} onDrill={setDates} onPromoter={setPromoterId} promoterId={promoterId} scope={scope}/> : <p className="dashboard-empty">{attendanceEmpty}</p>}
     </section>
+    <KioskPresenceCharts presence={presence} roster={scopedRoster} kiosk={location}
+      promoterId={promoterId} unavailable={attendanceEmpty} />
     <section className="panel dashboard-panel inventory-review-section">
       <header className="dashboard-panel-heading"><div><h2>Promoter performance summary</h2><p>Work and verified time for the selected period with current kiosk assignments.</p></div></header>
       <div className="inventory-review-table" role="region" aria-label="Promoter performance summary" tabIndex={0}><table><thead><tr><th>Promoter</th><th>Current kiosk</th><th>Current status</th><th>Shifts with activity</th><th>Reported work</th><th>Verified time</th><th>Ended shifts meeting target</th><th>Activity</th></tr></thead><tbody>

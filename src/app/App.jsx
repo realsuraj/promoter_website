@@ -5,12 +5,13 @@ import { modules } from '../features/modules.js';
 import CrudPage from '../shared/CrudPage.jsx';
 import SqlImport from '../features/SqlImport.jsx';
 import AccessExport from '../features/AccessExport.jsx';
-import AnalyticsDashboard from '../features/AnalyticsDashboard.jsx';
+const AnalyticsDashboard = React.lazy(() => import('../features/AnalyticsDashboard.jsx'));
 import InventoryPage from '../features/InventoryPage.jsx';
 import InventoryManagementPage from '../features/InventoryManagementPage.jsx';
 import PromoterManagerDashboard from '../features/PromoterManagerDashboard.jsx';
 import AdminsPage from '../features/AdminsPage.jsx';
 import PresencePage from '../features/PresencePage.jsx';
+import PromoterBreaksPage from '../features/PromoterBreaksPage.jsx';
 const PromoterIssues = React.lazy(() => import('../features/PromoterIssues.jsx'));
 import PromoterPhotosPage from '../features/PromoterPhotosPage.jsx';
 import EventManagementPage from '../features/EventManagementPage.jsx';
@@ -144,7 +145,7 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       const key = location.hash.slice(1);
-      setActive(superAdminPages.includes(key) || fieldPages.includes(key) || financePages.includes(key) || key === 'promoter-issues' || key === 'promoter-photos' || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
+      setActive(superAdminPages.includes(key) || fieldPages.includes(key) || financePages.includes(key) || key === 'promoter-breaks' || key === 'promoter-issues' || key === 'promoter-photos' || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
     };
     sync(); window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
   }, []);
@@ -173,7 +174,7 @@ export default function App() {
   const isAsm = user.role === 'ASM';
   const canTrack = isAsm || isSuperAdmin || user.role === 'ADMIN';
   const canUseFinance = isFinance || isSuperAdmin || user.role === 'ADMIN';
-  const managerPages = isAsm ? fieldPages : isFinance ? financePages : isPromoterManager ? ['dashboard', 'promoters', 'presence', 'promoter-photos','promoter-issues'] :
+  const managerPages = isAsm ? fieldPages : isFinance ? financePages : isPromoterManager ? ['dashboard', 'promoters', 'presence', 'promoter-breaks', 'promoter-photos','promoter-issues'] :
     isInventoryManager ? ['dashboard', 'inventory-back-office', 'inventory-kiosk', 'inventory', 'products'] : null;
   const page = managerPages ? (managerPages.includes(active) ? active : managerPages[0]) :
     ((superAdminPages.includes(active) && !isSuperAdmin) || (active === 'finance' && !canUseFinance)) ? 'dashboard' : active;
@@ -225,6 +226,7 @@ export default function App() {
             <NavLink page={page} value={key} icon={icons[key]}>{module.title}</NavLink>
           </React.Fragment>
         )}
+        {!isInventoryManager && <NavLink page={page} value="promoter-breaks" icon={ClipboardList}>Promoter Breaks</NavLink>}
         {!isInventoryManager && <NavLink page={page} value="promoter-photos" icon={Images}>Promoter Photos</NavLink>}
         {!isInventoryManager && <NavLink page={page} value="promoter-issues" icon={ClipboardList}>Promoter Issues</NavLink>}
         {isSuperAdmin && <>
@@ -253,7 +255,10 @@ export default function App() {
           <FieldTrackers key={user.id+page} user={user} tracker={page} selectedYear={fieldYear} onYearChange={setFieldYear}/>
         </React.Suspense> :
         page === 'finance' ? <FinancePage key={user.id} /> : page === 'dashboard' ? (isPromoterManager ? <PromoterManagerDashboard key={user.id} /> :
-        isInventoryManager ? <InventoryManagementPage key={user.id} managerView /> : <AnalyticsDashboard revision={revision} />) :
+        isInventoryManager ? <InventoryManagementPage key={user.id} managerView /> :
+          <React.Suspense fallback={<p role="status">Loading dashboard…</p>}>
+            <AnalyticsDashboard revision={revision} />
+          </React.Suspense>) :
         page === 'admins' ? <AdminsPage key="admins" /> :
         page === 'users' || page === 'field-users' ? <AdminsPage key={page} mobile fieldOnly={page === 'field-users'} /> :
         page === 'inventory-management' ? <InventoryManagementPage key={user.id} /> :
@@ -261,12 +266,14 @@ export default function App() {
         page === 'settings' ? <SettingsPage key={user.id} /> :
         page === 'events' ? <EventManagementPage onImported={imported} /> :
         page === 'presence' ? <PresencePage /> :
+        page === 'promoter-breaks' ? <PromoterBreaksPage key={user.id} /> :
         page === 'promoter-issues' ? <React.Suspense fallback={<p>Loading issues...</p>}><PromoterIssues /></React.Suspense> :
         page === 'promoter-photos' ? <PromoterPhotosPage /> :
         inventoryView ? <InventoryPage key={`inventory-${revision}`} view={inventoryView} /> : <>
           <div className="pagehead"><h1>{modules[page].title}</h1></div>
           {page === 'sales' && <SqlImport onImported={imported} />}
           <CrudPage key={`${page}-${revision}`} config={modules[page]}
+            canEditSales={page === 'sales' && isSuperAdmin}
             onExportAccess={page === 'promoters' ? setAccessCandidate : undefined} />
           {page === 'promoters' && accessCandidate && <AccessExport key={`${accessCandidate.id}-${revision}`} candidate={accessCandidate} revision={revision} onClose={() => setAccessCandidate(null)} />}
         </>}

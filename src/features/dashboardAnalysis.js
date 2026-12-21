@@ -17,14 +17,21 @@ export const UNASSIGNED = '__unassigned__';
 const statusOf = row => String(row.status || '').trim().toUpperCase();
 const numeric = value => Number.isFinite(Number(value)) ? Number(value) : 0;
 const salesKiosk = sale => sale.locationId || UNASSIGNED;
-const totals = () => ({ revenue: 0, orders: 0, units: 0 });
+const totals = () => ({ revenue: 0, orders: 0, units: 0, quantifiedOrders: 0, multiUnitOrders: 0 });
 const average = row => row.orders ? row.revenue / row.orders : null;
+const salesMetrics = row => ({
+  ...row,
+  average: average(row),
+  multiUnitRate: row.quantifiedOrders ? row.multiUnitOrders / row.quantifiedOrders : null,
+});
 const withinKiosk = (id, kiosk) => !kiosk || id === kiosk;
 
 function addSale(target, sale) {
   target.revenue += sale.revenue;
   target.orders += 1;
   target.units += sale.units;
+  if (sale.units > 0) target.quantifiedOrders++;
+  if (sale.units > 1) target.multiUnitOrders++;
 }
 
 function namedRow(rows, id, name, detail = '') {
@@ -151,11 +158,11 @@ export function analyzeSales(sales, { from, to, kiosk, promoterId, locations, pr
   const byRevenue = (a, b) => b.revenue - a.revenue || b.orders - a.orders || b.prior.revenue - a.prior.revenue || a.name.localeCompare(b.name);
   const byUnits = (a, b) => b.units - a.units || byRevenue(a, b);
   return {
-    current: { ...current, average: average(current) }, prior: { ...prior, average: average(prior) },
+    current: salesMetrics(current), prior: salesMetrics(prior),
     previousFrom: dayKey(previousStart), previousTo: dayKey(start - 1),
     buckets, priorBuckets, undated, missingItems,
-    kiosks: [...kioskRows.values()].sort(byRevenue),
-    promoters: [...promoterRows.values()].sort(byRevenue),
+    kiosks: [...kioskRows.values()].sort(byRevenue).map(row => ({ ...salesMetrics(row), prior: salesMetrics(row.prior) })),
+    promoters: [...promoterRows.values()].sort(byRevenue).map(row => ({ ...salesMetrics(row), prior: salesMetrics(row.prior) })),
     products: [...productRows.values()].sort(byUnits).map(row => ({ ...row, children: [...(row.children?.values() || [])].sort(byUnits) })),
     variants: [...variantRows.values()].sort(byUnits).map(row => ({ ...row, parents: [...row.parents].sort() })),
     length,
@@ -195,6 +202,8 @@ export function analyzePresence(rows, { kiosk, promoterId, ...period }) {
   const promoters = new Map();
   let work = 0;
   let verified = 0;
+  let kioskInSeconds = 0;
+  let kioskOutSeconds = 0;
   let belowTarget = 0;
   let endedShifts = 0;
   for (const row of rows) {
@@ -204,19 +213,25 @@ export function analyzePresence(rows, { kiosk, promoterId, ...period }) {
     if (!bucket || day > bucket.last) continue;
     const workMinutes = numeric(row.workMinutes);
     const verifiedMinutes = numeric(row.recordedMinutes ?? row.verifiedMinutes);
+    const inside = Math.max(0, numeric(row.kioskInSeconds));
+    const outside = Math.max(0, numeric(row.kioskOutSeconds));
     bucket.records++;
     bucket.work += workMinutes;
     bucket.verified += verifiedMinutes;
     work += workMinutes;
     verified += verifiedMinutes;
+    kioskInSeconds += inside;
+    kioskOutSeconds += outside;
     const id = row.promoterId || UNASSIGNED;
     if (!promoters.has(id)) promoters.set(id, {
       id, name: row.promoter || 'Unassigned promoter', detail: row.employeeCode,
-      work: 0, verified: 0, activeShifts: 0, endedShifts: 0, belowTarget: 0,
+      work: 0, verified: 0, kioskInSeconds: 0, kioskOutSeconds: 0, activeShifts: 0, endedShifts: 0, belowTarget: 0,
     });
     const promoter = promoters.get(id);
     promoter.work += workMinutes;
     promoter.verified += verifiedMinutes;
+    promoter.kioskInSeconds += inside;
+    promoter.kioskOutSeconds += outside;
     if (workMinutes > 0 || verifiedMinutes > 0) {
       promoter.activeShifts++;
       if (row.promoterId) {
@@ -235,7 +250,8 @@ export function analyzePresence(rows, { kiosk, promoterId, ...period }) {
     }
   }
   return {
-    recorded: people.size, work, verified, belowTarget, endedShifts, promoters: [...promoters.values()],
+    recorded: people.size, work, verified, kioskInSeconds, kioskOutSeconds, belowTarget, endedShifts,
+    promoters: [...promoters.values()],
     buckets: buckets.map(bucket => ({ ...bucket, people: bucket.people.size })),
   };
 }

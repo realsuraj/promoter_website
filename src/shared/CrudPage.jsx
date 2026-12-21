@@ -13,6 +13,7 @@ import PromoterPasswordDialog from '../features/PromoterPasswordDialog.jsx';
 import PromoterCoordinateDialog from '../features/PromoterCoordinateDialog.jsx';
 import { ProductTableCell, LinkedParentsDialog } from '../features/ProductTableCells.jsx';
 import { isProductAvailableAt, parentIdsFor, productRole, prepareProductPricing, productPricingValue } from '../features/productPricing.js';
+const SaleEditDialog = React.lazy(() => import('../features/SaleEditDialog.jsx'));
 
 
 const initialExport = () => ({
@@ -67,7 +68,7 @@ function SalesProductsCell({ sale, productsById }) {
   })}</div>;
 }
 
-export default function CrudPage({ config, onExportAccess }) {
+export default function CrudPage({ config, onExportAccess, canEditSales = false }) {
   const repo = useMemo(
     () => repository(config.resource),
     [config],
@@ -85,6 +86,7 @@ export default function CrudPage({ config, onExportAccess }) {
   const [size, setSize] = useState(20);
   const [sort, setSort] = useState(null);
   const [modal, setModal] = useState(null);
+  const [saleToEdit, setSaleToEdit] = useState(null);
   const [passwordPromoter, setPasswordPromoter] = useState(null);
   const [coordinatePromoter, setCoordinatePromoter] = useState(null);
   const listRevision = useRef(0);
@@ -127,7 +129,8 @@ export default function CrudPage({ config, onExportAccess }) {
     setError('');
     setDeleteResult(null);
     try {
-      setRows(await repo.list());
+      const records = await repo.list();
+      setRows(config.resource === 'sales' ? records.map(row => ({ ...row, location: row.saleLocation ?? row.location })) : records);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -586,6 +589,8 @@ export default function CrudPage({ config, onExportAccess }) {
             {tableFields.map((field) => <td key={field.key} className={config.resource === 'products' ? `catalog-col-${field.key}` : config.resource === 'sales' && field.key === 'product' ? 'sales-products-cell' : undefined}>{config.resource === 'products' ? <ProductTableCell product={row} field={field.key} onShowParents={setParentDetails} /> : config.resource === 'sales' && field.key === 'product' && Array.isArray(row.items) && row.items.length ? <SalesProductsCell sale={row} productsById={productsById} /> : config.resource === 'promoters' && field.key === 'status' ? <button type="button" className={`promoter-status-toggle ${row.status === 'Active' ? 'is-active' : 'is-inactive'}`} aria-pressed={row.status === 'Active'} aria-label={`Set ${row.name} ${row.status === 'Active' ? 'inactive' : 'active'}`} title="Click to change status" disabled={busy} onClick={() => togglePromoterStatus(row)}><span className="promoter-status-knob" aria-hidden="true" />{row.status}</button> : field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 13 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 13)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
             <td className="actions-column"><div className="actions">
               <button title="View" aria-label="View" onClick={() => open('view', row)}><Eye /></button>
+              {canEditSales && config.resource === 'sales' && <button type="button" title="Edit sale" aria-label="Edit sale"
+                disabled={busy} onClick={() => setSaleToEdit(row)}><Pencil /></button>}
               {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => openLocationStock(row)}><Warehouse /></button>}
               {onExportAccess && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}
               {config.resource === 'promoters' && <button title="Set online password" aria-label={`Set online password for ${row.name}`} disabled={busy} onClick={() => setPasswordPromoter(row)}><LockKeyhole /></button>}
@@ -606,6 +611,9 @@ export default function CrudPage({ config, onExportAccess }) {
       </footer>
     </section>
     {parentDetails && <LinkedParentsDialog product={parentDetails} onClose={() => setParentDetails(null)} />}
+    {canEditSales && saleToEdit && <React.Suspense fallback={<p role="status">Loading sale editor…</p>}>
+      <SaleEditDialog sale={saleToEdit} onClose={() => setSaleToEdit(null)} onSaved={() => { setSaleToEdit(null); void load(); }} />
+    </React.Suspense>}
     {passwordPromoter && <PromoterPasswordDialog promoter={passwordPromoter} onClose={() => setPasswordPromoter(null)} />}
     {coordinatePromoter && <PromoterCoordinateDialog promoter={coordinatePromoter} onClose={() => setCoordinatePromoter(null)} onReviewed={() => void load()} />}
     {modal && <div className="overlay" onClick={() => !busy && setModal(null)}>
