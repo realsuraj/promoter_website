@@ -47,7 +47,6 @@ function SalesProductThumb({ product, child = false }) {
 }
 
 function SalesPack({ item, productsById }) {
-  const [expanded, setExpanded] = useState(true);
   const parent = <>
     <SalesProductThumb product={productsById[item.productId]} />
     <strong>{item.productName || item.name || 'Product'} × {item.quantity ?? 0}</strong>
@@ -55,16 +54,16 @@ function SalesPack({ item, productsById }) {
   if (!Array.isArray(item.children) || !item.children.length) {
     return <div className="sales-pack-main">{parent}</div>;
   }
-  return <div className="sales-pack">
-    {expanded && <ul className="sales-child-list">{item.children.map((child, childIndex) =>
-        <li key={`${child.productId ?? 'child'}-${childIndex}`}>
-          <SalesProductThumb product={productsById[child.productId]} child />
-          <span>{child.productName || child.name || 'Child'} × {child.quantity ?? 0}</span>
-        </li>)}</ul>}
-    <button type="button" className="sales-pack-main" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+  return <details className="sales-pack">
+    <summary className="sales-pack-main">
       {parent}<ChevronDown className="sales-pack-chevron" aria-hidden="true" />
-    </button>
-  </div>;
+    </summary>
+    <ul className="sales-child-list">{item.children.map((child, childIndex) =>
+      <li key={`${child.productId ?? 'child'}-${childIndex}`}>
+        <SalesProductThumb product={productsById[child.productId]} child />
+        <span>{child.productName || child.name || 'Child'} × {child.quantity ?? 0}</span>
+      </li>)}</ul>
+  </details>;
 }
 
 function SalesProductsCell({ sale, productsById }) {
