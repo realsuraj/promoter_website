@@ -1,8 +1,9 @@
-import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Download, LoaderCircle, RefreshCw, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { EllipsisVertical, Download, LoaderCircle, RefreshCw, Settings, Trash2, X } from 'lucide-react';
 import { recordReportExport, request } from '../core/api.js';
 import SqlImport from './SqlImport.jsx';
 import { PhotoImage } from './PromoterPhotosPage.jsx';
+import { BreakSettings, duration } from './PromoterBreaksPage.jsx';
 
 const labels = {
   FULL_DAY:'Full day', HALF_DAY:'Half day', PARTIAL:'Partial', PUNCH_RECORDED:'Punch recorded', GPS_RECORDED:'GPS recorded',
@@ -28,6 +29,7 @@ const metres = value => value == null ? '—' : numeric(value)+' m';
 const dayPath = row => '/admin/attendance/'+encodeURIComponent(row.promoterId)+'/'+row.date;
 const recordedMinutes = day => day.recordedMinutes ?? day.verifiedMinutes;
 const workDuration = row => row.workMinutes == null ? '—' : hours(row.workMinutes);
+const breakSeconds = breaks => breaks?.reduce((sum,record) => sum+record.entry.durationSeconds,0);
 function PunchTime({value,day}) {
   const date = value && localDate(value,day.timezone);
   return <>{clock(value,day.timezone)}{date && date!==day.date && <small className="presence-muted">{date}</small>}</>;
@@ -60,7 +62,28 @@ function Badge({status}) {
     : ['PUNCH_RECORDED','GPS_RECORDED','NOT_STARTED','WAITING_FOR_GPS'].includes(status) ? 'presence-neutral' : 'presence-issue')}>{label(status)}</span>;
 }
 
-function Timeline({day,loading,error}) {
+function BreakHistory({row}) {
+  const breaks=row.breaks;
+  return <div className="presence-details">
+    <dl className="presence-summary">
+      <div><dt>Total break duration</dt><dd>{duration(breakSeconds(breaks))}</dd></div>
+      <div><dt>Recorded breaks</dt><dd>{breaks?.length ?? '—'}</dd></div>
+    </dl>
+    {breaks == null ? <p>Break records unavailable.</p> : breaks.length ? <div className="tablewrap" role="region" aria-label="Break history" tabIndex={0}>
+      <table className="presence-timeline" aria-label="Recorded breaks">
+        <thead><tr><th>Break type</th><th>Kiosk</th><th>Started</th><th>Ended</th><th>Planned duration</th><th>Actual duration</th></tr></thead>
+        <tbody>{breaks.map(({entry,kiosk,timezone}) => <tr key={entry.id}>
+          <td>{entry.label}</td><td>{kiosk}</td><td><PunchTime value={entry.startedAt} day={{...row,timezone}} /></td>
+          <td>{entry.endedAt ? <PunchTime value={entry.endedAt} day={{...row,timezone}} /> : 'In progress'}</td>
+          <td>{entry.plannedMinutes == null ? '—' : duration(entry.plannedMinutes*60)}</td>
+          <td>{duration(entry.durationSeconds)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div> : <p>No breaks recorded for this work date.</p>}
+  </div>;
+}
+
+function Timeline({day,loading,error,breaks}) {
   const evidenceDialog = useRef(null);
   const [evidence,setEvidence] = useState(null);
   if (error) return <p className="error" role="alert">{error}</p>;
@@ -71,9 +94,19 @@ function Timeline({day,loading,error}) {
     evidenceDialog.current.showModal();
   }
   return <div className="presence-details">
-    <div className="presence-detail-head"><strong>{day.promoter} · {day.date}</strong>
-      <span>{clock(day.shiftStart,day.timezone)}–{clock(day.shiftEnd,day.timezone)} · {day.timezone}</span></div>
-    {rows.length ? <table className="presence-timeline" aria-label="Saved GPS fixes">
+    <div className="presence-detail-head"><span>Shift {clock(day.shiftStart,day.timezone)}–{clock(day.shiftEnd,day.timezone)} · {day.timezone}</span></div>
+    <dl className="presence-summary">
+      <div><dt>Punch-in time</dt><dd><PunchTime value={day.firstPunchInAt} day={day} /></dd></div>
+      <div><dt>Punch-out time</dt><dd><PunchTime value={day.lastPunchOutAt} day={day} /></dd></div>
+      <div><dt>OT time</dt><dd>{hours(day.overtimeMinutes)}</dd></div>
+      <div><dt>Kiosk in time</dt><dd>{duration(day.kioskInSeconds)}</dd></div>
+      <div><dt>Kiosk out time</dt><dd>{duration(day.kioskOutSeconds)}</dd></div>
+      <div><dt>Hours of work</dt><dd>{workDuration(day)}</dd></div>
+      <div><dt>Total break duration</dt><dd>{duration(breakSeconds(breaks))}</dd></div>
+      <div><dt>Last GPS</dt><dd><PunchTime value={day.lastSampleAt} day={day} /></dd></div>
+    </dl>
+    <div className="presence-other"><h3>GPS history</h3></div>
+    {rows.length ? <div className="tablewrap" role="region" aria-label="GPS history" tabIndex={0}><table className="presence-timeline" aria-label="Saved GPS fixes">
       <thead><tr><th scope="col">GPS time</th><th scope="col">Presence</th><th scope="col">Coordinates</th><th scope="col">Distance</th><th scope="col">Evidence</th></tr></thead>
       <tbody>{rows.map(({fix,overtime}) => {
         const captured = clock(fix.capturedAt,day.timezone,true);
@@ -87,7 +120,7 @@ function Timeline({day,loading,error}) {
             onClick={() => showEvidence(fix)}>{fix.source || 'GPS'}{fix.sequence == null ? '' : ` · #${fix.sequence}`}</button></td>
         </tr>;
       })}</tbody>
-    </table> : <p>No GPS fixes saved for this work date.</p>}
+    </table></div> : <p>No GPS fixes saved for this work date.</p>}
     <dialog className="dialog presence-evidence-dialog" ref={evidenceDialog} aria-label="GPS evidence">
       <header><h2>GPS evidence</h2></header>
       {evidence && <div className="presence-fix">
@@ -104,12 +137,51 @@ function Timeline({day,loading,error}) {
   </div>;
 }
 
+function AttendanceDetailsDialog({row,day,error,promoters,onClose}) {
+  const dialog=useRef(null);
+  const [view,setView]=useState('attendance');
+  useEffect(() => { dialog.current.showModal(); },[]);
+  return <dialog className="dialog presence-attendance-dialog" ref={dialog}
+    aria-labelledby="attendance-detail-title" onClose={event => {
+      if(event.target===event.currentTarget) onClose();
+    }}>
+    <header>
+      <div><h2 id="attendance-detail-title">{row.promoter}</h2>
+        <p className="presence-dialog-context">{row.date} · {row.employeeCode} · {row.location || 'No kiosk assigned'}</p></div>
+      <button type="button" aria-label="Close attendance details" title="Close" autoFocus onClick={() => dialog.current.close()}><X /></button>
+    </header>
+    <div className="presence-dialog-views" role="group" aria-label="Attendance views">
+      <button type="button" className={view==='attendance' ? 'blue' : 'plain'} aria-pressed={view==='attendance'} onClick={() => setView('attendance')}>Attendance details</button>
+      <button type="button" className={view==='breaks' ? 'blue' : 'plain'} aria-pressed={view==='breaks'} onClick={() => setView('breaks')}>View breaks</button>
+      <button type="button" className={view==='settings' ? 'blue' : 'plain'} aria-pressed={view==='settings'} onClick={() => setView('settings')}><Settings /> Break types</button>
+    </div>
+    <div className="presence-dialog-body">
+      {view==='attendance' ? <Timeline day={day} loading={true} error={error} breaks={row.breaks} />
+        : view==='breaks' ? <BreakHistory row={row} /> : <BreakSettings promoters={promoters} />}
+    </div>
+    <form method="dialog"><footer><button className="plain">Close</button></footer></form>
+  </dialog>;
+}
+
+function BreakSettingsDialog({promoters,onClose}) {
+  const dialog=useRef(null);
+  useEffect(() => { dialog.current.showModal(); },[]);
+  return <dialog className="dialog presence-attendance-dialog" ref={dialog} aria-labelledby="break-settings-title" onClose={onClose}>
+    <header><h2 id="break-settings-title">Break types</h2>
+      <button type="button" aria-label="Close break settings" title="Close" autoFocus onClick={() => dialog.current.close()}><X /></button></header>
+    <div className="presence-dialog-body"><BreakSettings promoters={promoters} /></div>
+    <form method="dialog"><footer><button className="plain">Close</button></footer></form>
+  </dialog>;
+}
+
 export default function PresencePage() {
   const [from,setFrom]=useState(today);
   const [to,setTo]=useState(today);
   const [promoterId,setPromoterId]=useState('');
   const [promoters,setPromoters]=useState([]);
   const [rows,setRows]=useState([]);
+  const [breakError,setBreakError]=useState('');
+  const [showBreakSettings,setShowBreakSettings]=useState(false);
   const [query,setQuery]=useState('');
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
@@ -117,14 +189,13 @@ export default function PresencePage() {
   const [exporting,setExporting]=useState(false);
   const [deleting,setDeleting]=useState(null);
   const [deleteMessage,setDeleteMessage]=useState('');
-  const [open,setOpen]=useState(new Set());
+  const [selectedId,setSelectedId]=useState(null);
   const [details,setDetails]=useState({});
   const [detailErrors,setDetailErrors]=useState({});
   const [selectedPhoto,setSelectedPhoto]=useState(null);
-  const openRef=useRef(open);
+  const selectedIdRef=useRef(null);
   const requestVersion=useRef(0);
   const detailRequests=useRef(new Map());
-  useEffect(() => { openRef.current=open; },[open]);
   useEffect(() => {
     let active=true;
     request('/admin/promoters').then(list => { if(active) setPromoters(list); }).catch(() => {});
@@ -147,10 +218,30 @@ export default function PresencePage() {
     if(!background) setLoading(true);
     try {
       const params=new URLSearchParams({from,to,...(promoterId ? {promoterId} : {})});
-      const list=await request('/admin/attendance?'+params);
+      const [attendance,breakReport]=await Promise.allSettled([
+        request('/admin/attendance?'+params),request('/admin/breaks?'+params)
+      ]);
       if(version!==requestVersion.current) return;
+      if(attendance.status==='rejected') throw attendance.reason;
+      const breaksByDay=new Map();
+      if(breakReport.status==='fulfilled') {
+        for(const record of breakReport.value) {
+          const key=record.promoterId+'/'+record.workDate;
+          if(!breaksByDay.has(key)) breaksByDay.set(key,[]);
+          breaksByDay.get(key).push(record);
+        }
+      }
+      setBreakError(breakReport.status==='rejected' ? breakReport.reason.message : '');
+      const list=attendance.value.map(row => ({...row,
+        breaks:breakReport.status==='fulfilled' ? breaksByDay.get(row.id) ?? [] : null
+      }));
       setRows(list);setError('');setUpdated(new Date());
-      await Promise.all(list.filter(row => openRef.current.has(row.id)).map(loadDetail));
+      const selected=list.find(row => row.id===selectedIdRef.current);
+      if(selected) await loadDetail(selected);
+      else if(selectedIdRef.current) {
+        selectedIdRef.current=null;
+        setSelectedId(null);
+      }
     } catch(failure) { if(version===requestVersion.current) setError(failure.message); }
     finally { if(version===requestVersion.current) setLoading(false); }
   },[from,to,promoterId,loadDetail]);
@@ -165,6 +256,7 @@ export default function PresencePage() {
     return () => { active=false;clearTimeout(timer);requestVersion.current++; };
   },[load]);
   const visible=rows.filter(row => (row.promoter+' '+row.employeeCode+' '+row.location).toLowerCase().includes(query.trim().toLowerCase()));
+  const selectedRow=rows.find(row => row.id===selectedId);
   function handleImport(result) {
     const latest = result.workDates?.at(-1);
     if (!latest || (latest >= from && latest <= to)) {
@@ -174,9 +266,15 @@ export default function PresencePage() {
       setTo(latest);
     }
   }
-  function toggle(row) {
-    if(!open.has(row.id)) void loadDetail(row);
-    setOpen(current => { const next=new Set(current);if(next.has(row.id)) next.delete(row.id);else next.add(row.id);return next; });
+  function showDetails(row) {
+    selectedIdRef.current=row.id;
+    setSelectedId(row.id);
+    setDetailErrors(current => ({...current,[row.id]:''}));
+    void loadDetail(row);
+  }
+  function closeDetails() {
+    selectedIdRef.current=null;
+    setSelectedId(null);
   }
   async function deleteDay(row) {
     if(deleting || exporting) return;
@@ -186,12 +284,9 @@ export default function PresencePage() {
     setDeleteMessage('');
     try {
       await request(dayPath(row),'DELETE');
+      window.dispatchEvent(new Event('kiosk-records-changed'));
       setRows(current => current.filter(item => item.id!==row.id));
-      setOpen(current => {
-        const next=new Set(current);
-        next.delete(row.id);
-        return next;
-      });
+      if(selectedIdRef.current===row.id) closeDetails();
       setDeleteMessage(`Deleted attendance for ${row.promoter} on ${row.date}.`);
       await load(true);
     } catch (failure) {
@@ -207,14 +302,16 @@ export default function PresencePage() {
       const cell=value => '"'+String(value ?? '').replace(/^[\u0000-\u0020]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
       const data=[['Record type','Attendance day ID','Work date','Promoter','Employee ID','Location','Timezone','Status',
         'Recorded minutes','Target minutes','From UTC','To UTC','Captured UTC','Event ID','Latitude','Longitude','Accuracy metres','Distance metres',
-        'OT minutes','Hours of work (minutes)','Last punch-out UTC','First punch-in UTC']];
+        'OT minutes','Hours of work (minutes)','Last punch-out UTC','First punch-in UTC','Kiosk in seconds','Total break seconds']];
+      const breaksByDay=new Map(visible.map(row => [row.id,row.breaks]));
       for (let offset=0;offset<visible.length;offset+=6) {
         const days=await Promise.all(visible.slice(offset,offset+6).map(row =>
           request(dayPath(row))));
         for (const day of days) {
           const identity=[day.id,day.date,day.promoter,day.employeeCode,day.location,day.timezone];
           data.push(['attendance_day',...identity,label(day.dailyStatus),recordedMinutes(day),day.expectedMinutes,day.shiftStart,day.shiftEnd,
-            ...Array(6).fill(null),day.overtimeMinutes,day.workMinutes,day.lastPunchOutAt,day.firstPunchInAt]);
+            ...Array(6).fill(null),day.overtimeMinutes,day.workMinutes,day.lastPunchOutAt,day.firstPunchInAt,
+            day.kioskInSeconds,breakSeconds(breaksByDay.get(day.id))]);
           for (const interval of savedSlots(day)) {
             for (const fix of interval.samples) {
               const credit=fix.eventId===interval.latest?.eventId ? interval.creditedMinutes : null;
@@ -245,7 +342,8 @@ export default function PresencePage() {
     finally { setExporting(false); }
   }
   return <>
-    <div className="pagehead"><div><h1>Promoter Presence</h1><p>Daily attendance and saved GPS records</p></div><a href="#promoter-breaks">View promoter breaks</a></div>
+    <div className="pagehead"><div><h1>Promoter Presence</h1><p>Daily attendance, kiosk time and breaks</p></div>
+      <button type="button" className="plain" aria-haspopup="dialog" onClick={() => setShowBreakSettings(true)}><Settings />Break types</button></div>
     <section className="panel table-panel presence-panel">
       <div className="table-controls">
         <div className="toolbar presence-toolbar">
@@ -268,48 +366,45 @@ export default function PresencePage() {
         <p className="presence-caption">Punch-ins appear as soon as they sync. Hours of work update as GPS fixes arrive, from punch-in to the last saved fix in each session.
           {updated && <span> Updated {updated.toLocaleTimeString()} · refreshes every {refreshInterval/1000} seconds</span>}</p>
         {error && <p className="error" role="alert">{error}</p>}
+        {breakError && <p className="error" role="alert">Could not load break records. {breakError}</p>}
         {deleteMessage && <p className="delete-result delete-success" role="status">{deleteMessage}</p>}
       </div>
       <div className="tablewrap" role="region" aria-label="Attendance table" tabIndex={0}><table>
-        <thead><tr><th>Attendance photos</th><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Punch-in time</th><th>Hours of work</th><th>Punch-out time</th><th>OT hours</th><th>Last GPS</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Attendance photos</th><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Kiosk in time</th><th>Hours of work</th><th>Total break duration</th><th>Actions</th></tr></thead>
         <tbody>{visible.map(row => {
           const photos = (row.punchInPhotoUrls ?? [row.punchInPhotoUrl].filter(Boolean)).map(imageUrl => ({
             kind:'PUNCH_IN', imageUrl, promoterName:row.promoter, date:row.date
           }));
-          const expanded = open.has(row.id);
-          const detailsLabel = expanded ? 'Hide attendance details' : 'Show attendance details';
+          const detailsLabel = `More options for ${row.promoter} on ${row.date}`;
           const deleteLabel = `Delete attendance for ${row.promoter} on ${row.date}`;
-          return <Fragment key={row.id}>
-          <tr><td>{photos.length ? photos.map((photo,index) => <button key={photo.imageUrl} type="button" className="presence-photo"
+          return <tr key={row.id}><td>{photos.length ? photos.map((photo,index) => <button key={photo.imageUrl} type="button" className="presence-photo"
             aria-label={`View attendance photo ${index+1} for ${row.promoter} on ${row.date}`} onClick={() => setSelectedPhoto(photo)}>
             <PhotoImage key={photo.imageUrl} photo={photo} thumbnail compact />
           </button>) : <span aria-label="No attendance photo">—</span>}</td>
             <td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>
-            <td>{row.location || 'No kiosk assigned'}</td><td><PunchTime value={row.firstPunchInAt} day={row} /></td>
+            <td>{row.location || 'No kiosk assigned'}</td><td><strong>{duration(row.kioskInSeconds)}</strong></td>
             <td><strong>{workDuration(row)}</strong></td>
-            <td><PunchTime value={row.lastPunchOutAt} day={row} /></td>
-            <td><strong>{hours(row.overtimeMinutes)}</strong></td>
-            <td>{clock(row.lastSampleAt,row.timezone)}<small className="presence-muted">{row.timezone}</small></td>
+            <td><strong>{duration(breakSeconds(row.breaks))}</strong>
+              {row.breaks?.some(record => !record.entry.endedAt) && <small className="presence-muted">In progress</small>}</td>
             <td><div className="presence-row-actions">
-              <button type="button" className="plain" aria-expanded={expanded}
-                aria-controls={expanded ? 'presence-'+row.promoterId+'-'+row.date : undefined}
-                aria-label={detailsLabel} title={detailsLabel} onClick={() => toggle(row)}>
-                {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+              <button type="button" className="plain" aria-haspopup="dialog"
+                aria-label={detailsLabel} title="More options" onClick={() => showDetails(row)}>
+                <EllipsisVertical aria-hidden="true" />
               </button>
               <button type="button" className="plain presence-delete" disabled={!!deleting || exporting} onClick={() => void deleteDay(row)}
                 aria-label={deleteLabel} title={deleteLabel} aria-busy={deleting===row.id}>
                 {deleting===row.id ? <LoaderCircle className="spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
               </button>
             </div></td>
-          </tr>
-          {expanded && <tr className="presence-child"><td colSpan="10" id={'presence-'+row.promoterId+'-'+row.date}>
-            <Timeline day={details[row.id]} loading={true} error={detailErrors[row.id]} /></td></tr>}
-        </Fragment>;
+          </tr>;
         })}
-        {!visible.length && <tr><td colSpan="10" className="empty">{loading ? 'Loading attendance…' : 'No attendance records for these dates.'}</td></tr>}
+        {!visible.length && <tr><td colSpan="8" className="empty">{loading ? 'Loading attendance…' : 'No attendance records for these dates.'}</td></tr>}
         </tbody>
       </table></div>
     </section>
+    {selectedRow && <AttendanceDetailsDialog key={selectedRow.id} row={selectedRow} day={details[selectedRow.id]}
+      error={detailErrors[selectedRow.id]} promoters={promoters} onClose={closeDetails} />}
+    {showBreakSettings && <BreakSettingsDialog promoters={promoters} onClose={() => setShowBreakSettings(false)} />}
     {selectedPhoto && <PunchPhotoDialog photo={selectedPhoto} onClose={() => setSelectedPhoto(null)} />}
   </>;
 }

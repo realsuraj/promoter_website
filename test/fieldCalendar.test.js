@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calendar, filterRows, examples, dates, monthDays, monthRows } from '../src/features/fieldCalendar.js';
+import { calendar, filterRows, examples, dates, monthDays, monthRows, displayMonthCount, displayPeriod } from '../src/features/fieldCalendar.js';
 
 test('month grid starts on Monday and monthly results include overlapping records once',()=>{
   const feb=monthDays(2024,2);
@@ -34,4 +34,17 @@ test('master rows and calendar use the same filters',()=>{
   assert.equal(filterRows(rows,{}).length,rows.length);
   assert.ok(filterRows(examples('travel',2026),{asm:'name:Amit'}).every(r=>r.asmName==='Amit'));
   assert.equal(filterRows([{asmName:'Amit',asmId:'a'},{asmName:'Amit',asmId:'b'}],{asm:'id:a'}).length,1);
+});
+
+test('visibility displays appear once in each covered month across years',()=>{
+  const row={serial:1,start:'2025-12-20',end:'2026-03-15'};
+  assert.deepEqual(monthRows([row],2025,12),[row]);
+  assert.deepEqual(Array.from({length:12},(_,i)=>monthRows([row],2026,i+1)),[[row],[row],[row],[],[],[],[],[],[],[],[],[]]);
+});
+
+test('display duration covers complete calendar months, including leap years and year boundaries',()=>{
+  assert.deepEqual(displayPeriod('2024-02',1),{start:'2024-02-01',end:'2024-02-29'});
+  assert.deepEqual(displayPeriod('2026-12',2),{start:'2026-12-01',end:'2027-01-31'});
+  assert.equal(displayMonthCount('2026-12-19','2027-02-01'),3);
+  assert.deepEqual(displayPeriod('9999-12',2),{start:'9999-12-01',end:'9999-12-31'});
 });

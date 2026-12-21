@@ -32,6 +32,12 @@ export default function PromoterManagerDashboard() {
   const attendanceKey = JSON.stringify([period.from, period.to, promoterId, revision]);
 
   useEffect(() => {
+    const refresh = () => setRevision(value => value + 1);
+    window.addEventListener('kiosk-records-changed', refresh);
+    return () => window.removeEventListener('kiosk-records-changed', refresh);
+  }, []);
+
+  useEffect(() => {
     let current = true;
     setRoster(null); setRosterError('');
     Promise.all([repository('promoters').list(), repository('locations').list()])
@@ -91,7 +97,7 @@ export default function PromoterManagerDashboard() {
       <Card title="Verified kiosk time" icon={MapPin} tint="gold" value={presence ? hours(presence.verified) : '—'} note={presence ? `${count(presence.endedShifts - presence.belowTarget)} of ${count(presence.endedShifts)} ended shifts met target` : 'Selected period'} />
       <KioskInKpi presence={presence} unavailable={attendanceEmpty} />
     </div>
-    <div className="manager-dashboard-actions"><a href="#promoters">Manage promoters</a><a href="#presence">View presence records</a><a href="#promoter-breaks">Manage promoter breaks</a><a href="#promoter-photos">Review promoter photos</a></div>
+    <div className="manager-dashboard-actions"><a href="#promoters">Manage promoters</a><a href="#presence">View presence records</a><a href="#promoter-photos">Review promoter photos</a></div>
     <section className="panel dashboard-panel inventory-review-section">
       <header className="dashboard-panel-heading"><div><h2>Promoter attendance and working time</h2><p>Compare activity across promoters and days using saved attendance evidence.</p></div></header>
       {presence ? <PromoterActivity presence={presence} view={view} onView={setView} metric={metric} onMetric={setMetric} onDrill={setDates} onPromoter={setPromoterId} promoterId={promoterId} scope={scope}/> : <p className="dashboard-empty">{attendanceEmpty}</p>}

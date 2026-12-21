@@ -12,6 +12,7 @@ import './analytics-dashboard.css';
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const compactInr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 });
+const compactCount = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat('en-IN');
 const percent = new Intl.NumberFormat('en-IN', { style: 'percent', maximumFractionDigits: 1 });
 const rate = value => value == null ? '—' : percent.format(value);
@@ -113,20 +114,25 @@ function SalesTrend({ stats, metric, onMetric, onDrill, showZeroDays }) {
           <div className="dashboard-chart-groups" data-grouped={grouped} style={{
             '--grid-steps': ticks.length - 1,
             gridTemplateColumns: 'repeat(' + timeline.length + ', minmax(0, 1fr))',
-            minWidth: timeline.length * (grouped ? 62 : 42),
+            minWidth: timeline.length * (grouped ? 62 : 54),
           }}>
             {timeline.map(bucket => {
               const first = dayDate(bucket.first);
               const last = dayDate(bucket.last);
               const name = bucket.previous ? 'Previous period' : 'Selected period';
               const detail = name + ', ' + range(first, last) + ', ' + format(bucket.total[metric]);
+              const value = bucket.total[metric];
+              const label = (value >= 1000
+                ? (metric === 'revenue' ? compactInr : compactCount).format(value)
+                : format(value)).replace('K', 'k');
               return <button key={bucket.first} type="button" className="dashboard-chart-group"
                 data-period={bucket.previous ? 'previous' : 'selected'}
                 aria-pressed={active === bucket.first}
                 aria-label={detail} title={detail}
                 onClick={() => setActive(active === bucket.first ? null : bucket.first)}>
-                <span className="dashboard-chart-bars" aria-hidden="true">
-                  <span style={{ height: bucket.total[metric] / max * 100 + '%' }} />
+                <span className="dashboard-chart-bars" aria-hidden="true" style={{ '--bar-height': value / max * 100 + '%' }}>
+                  <span className="dashboard-chart-bar" />
+                  <span className="dashboard-chart-value">{label}</span>
                 </span>
                 <span className="dashboard-chart-date" aria-hidden="true">{shortDate.formatRange(first, last)}</span>
               </button>;
@@ -396,7 +402,7 @@ function presetRange(days) {
 }
 
 export default function AnalyticsDashboard({ revision }) {
-  const [period, setPeriod] = useState(() => presetRange(30));
+  const [period, setPeriod] = useState(() => presetRange(7));
   const [kiosk, setKiosk] = useState('');
   const [promoterId, setPromoterId] = useState('');
   const [stockFocus, setStockFocus] = useState(null);
