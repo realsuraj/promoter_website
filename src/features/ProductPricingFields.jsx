@@ -53,16 +53,16 @@ export default function ProductPricingFields({ product, products, onChange, onCr
       <label className="product-box-toggle">
         <input type="checkbox" checked={hasBox} disabled={readOnly || fixedBoxSize}
           onChange={event => change({ hasBox: event.target.checked })} />
-        Has a box
+        Has a carton
       </label>
       {hasBox && <>
-        <label>{role === 'CHILD' ? 'Minis per box' : 'Units per box'}
+        <label>{role === 'CHILD' ? 'Minis per carton' : 'Units per carton'}
           <input required type="number" min="1" max={MAX_UNITS_PER_BOX} step="1"
             value={fixedBoxSize ? product.unitsPerBox : (product.boxSizeDraft ?? '')}
             readOnly={readOnly || fixedBoxSize} onChange={event => change({ boxSizeDraft: event.target.value })} />
         </label>
-        <p className="pricing-help">{fixedBoxSize ? 'Edit the box size in Back-office inventory.' :
-          'After saving, this product appears in Back-office inventory with zero boxes in stock.'}</p>
+        <p className="pricing-help">{fixedBoxSize ? 'Edit the carton size in Back-office inventory.' :
+          'After saving, this product appears in Back-office inventory with zero cartons in stock.'}</p>
       </>}
     </div>
     {role === 'PARENT' ? <p className="pricing-help">Total quantity is the number of child units in this parent. Kiosk inventory stock is managed separately.</p> : <>

@@ -22,7 +22,7 @@ const fieldLabels = {
   totals: 'Import totals', productIds: 'Product IDs', reportFrom: 'Export from', reportTo: 'Export to',
   locationSamplesAdded: 'GPS fixes added', locationSamplesSkipped: 'GPS fixes skipped',
   presenceAdded: 'Check-ins added', presenceSkipped: 'Check-ins skipped', presenceUpdated: 'Checkouts added',
-  kioskStock: 'Kiosk units', boxes: 'Sealed boxes', looseMinis: 'Loose units',
+  kioskStock: 'Kiosk units', boxes: 'Cartons', pcs: 'Pcs', looseMinis: 'Pcs',
   mondayOnly: 'Monday-only promoter inventory updates',
 };
 const emptyFilter = { from: '', to: '', action: '', resource: '', outcome: '', search: '' };

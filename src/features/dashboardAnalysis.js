@@ -68,6 +68,107 @@ export function reportBuckets({ from, to, grouping }) {
   });
 }
 
+export function analyzeUnitsSold(sales, { kiosk, promoterId, productId, ...period }) {
+  const buckets = reportBuckets(period).map(bucket => ({ ...bucket, units: 0 }));
+  if (!buckets.length) return buckets;
+  const start = buckets[0].first;
+  const size = buckets[0].last - start + 1;
+  for (const sale of sales) {
+    if (sale.status !== 'CONFIRMED' || !withinKiosk(sale.locationId, kiosk) ||
+        (promoterId && sale.promoterId !== promoterId) || !Number.isFinite(sale.day)) continue;
+    const bucket = buckets[Math.floor((sale.day - start) / size)];
+    if (!bucket || sale.day > bucket.last) continue;
+    if (!productId) {
+      bucket.units += sale.units;
+      continue;
+    }
+    for (const item of sale.items) {
+      if ((item.productId || item.sku || item.productName || item.name) === productId) bucket.units += numeric(item.quantity);
+      for (const child of Array.isArray(item.children) ? item.children : []) {
+        if ((child.productId || child.sku || child.productName || child.name) === productId) bucket.units += numeric(child.quantity);
+      }
+    }
+  }
+  return buckets;
+}
+
+export function analyzeProductTrend(sales, { kiosk, promoterId, parentId, ...period }) {
+  const buckets = reportBuckets(period).map(bucket => ({ ...bucket, values: new Map() }));
+  if (!buckets.length) return buckets;
+  const start = buckets[0].first;
+  const size = buckets[0].last - start + 1;
+  const identity = item => item.productId || item.sku || item.productName || item.name || item.product || 'Unnamed product';
+  for (const sale of sales) {
+    if (sale.status !== 'CONFIRMED' || !withinKiosk(sale.locationId, kiosk) ||
+        (promoterId && sale.promoterId !== promoterId) || !Number.isFinite(sale.day)) continue;
+    const bucket = buckets[Math.floor((sale.day - start) / size)];
+    if (!bucket || sale.day > bucket.last) continue;
+    for (const item of sale.items) {
+      if (identity(item) !== parentId) continue;
+      const children = Array.isArray(item.children) ? item.children : [];
+      const totalPieces = children.reduce((sum, child) => sum + Math.max(0, numeric(child.quantity)), 0);
+      const cents = Math.round(numeric(item.totalAmount ?? item.amount ?? numeric(item.unitPrice ?? item.price) * numeric(item.quantity)) * 100);
+      let allocated = 0;
+      let cumulativePieces = 0;
+      const entries = totalPieces > 0 ? children : [item];
+      for (const entry of entries) {
+        const id = identity(entry);
+        const pieces = Math.max(0, numeric(entry.quantity));
+        cumulativePieces += pieces;
+        // Round cumulative shares so the allocated cents reconcile to the recorded pack price.
+        const cumulativeCents = totalPieces > 0 ? Math.round(cents * cumulativePieces / totalPieces) : cents;
+        const value = bucket.values.get(id) || { units: 0, revenueCents: 0 };
+        value.units += pieces;
+        value.revenueCents += cumulativeCents - allocated;
+        allocated = cumulativeCents;
+        bucket.values.set(id, value);
+      }
+    }
+  }
+  return buckets;
+}
+
+export function productPerformancePacks(catalog, soldProducts) {
+  const parents = new Map();
+  const sold = new Map(soldProducts.map(product => [product.id, product]));
+  for (const product of catalog) {
+    if (productRole(product) !== 'CHILD' && statusOf(product) === 'ACTIVE') {
+      parents.set(product.id, { id: product.id, name: product.name, children: new Map() });
+    }
+  }
+  for (const parent of soldProducts) {
+    if (!parents.has(parent.id)) parents.set(parent.id, { id: parent.id, name: parent.name, children: new Map() });
+    for (const child of parent.children) parents.get(parent.id).children.set(child.id, child);
+  }
+  for (const child of catalog) {
+    if (productRole(child) !== 'CHILD' || statusOf(child) !== 'ACTIVE') continue;
+    for (const parentId of child.parentIds || []) {
+      const parent = parents.get(parentId);
+      if (parent && !parent.children.has(child.id)) parent.children.set(child.id, { id: child.id, name: child.name, detail: child.sku });
+    }
+  }
+  return [...parents.values()].filter(parent => parent.children.size)
+    .map(parent => ({ ...parent, children: [...parent.children.values()].sort((a, b) => a.name.localeCompare(b.name)) }))
+    .sort((a, b) => (sold.get(b.id)?.units ?? 0) - (sold.get(a.id)?.units ?? 0) || a.name.localeCompare(b.name));
+}
+
+export function dashboardLocationScope(locations, sales, attendance, { from, to, kiosk, promoterId, assignedLocationId }) {
+  const registered = new Set(locations.map(location => location.id));
+  if (!promoterId) return new Set([...registered].filter(id => !kiosk || id === kiosk));
+  const first = dayNumber(from);
+  const last = dayNumber(to);
+  const activity = new Set();
+  for (const sale of sales) {
+    if (sale.promoterId === promoterId && sale.status === 'CONFIRMED' && sale.day >= first && sale.day <= last) activity.add(sale.locationId);
+  }
+  for (const row of attendance) {
+    const day = dayNumber(row.date);
+    if (row.promoterId === promoterId && day >= first && day <= last) activity.add(row.locationId);
+  }
+  if (!activity.size && to === todayKey() && assignedLocationId) activity.add(assignedLocationId);
+  return new Set([...registered].filter(id => activity.has(id) && (!kiosk || id === kiosk)));
+}
+
 function addProduct(rows, seen, item, products, hasRevenue, saleDay) {
   const name = item.productName || item.name || item.product || 'Unnamed product';
   const id = item.productId || item.sku || name;
@@ -170,7 +271,7 @@ export function analyzeSales(sales, { from, to, kiosk, promoterId, locations, pr
   };
 }
 
-export function analyzeStock(products, kiosk, closing = null) {
+export function analyzeStock(products, kiosk, closing = null, locationIds = null) {
   const historical = closing && new Map(closing.map(row => [JSON.stringify([row.productId, row.locationId]), row.stock]));
   const rows = [];
   const balances = [];
@@ -178,7 +279,7 @@ export function analyzeStock(products, kiosk, closing = null) {
     if (statusOf(product) !== 'ACTIVE') continue;
     const minimum = numeric(product.minimumStock);
     for (const site of product.locationStocks || []) {
-      if (!withinKiosk(site.locationId, kiosk)) continue;
+      if (!withinKiosk(site.locationId, kiosk) || (locationIds && !locationIds.has(site.locationId))) continue;
       const current = site.recorded === false || site.stock == null ? null : numeric(site.stock);
       const stock = historical ? historical.get(JSON.stringify([product.id, site.locationId])) ?? null : current;
       const status = stock == null ? 'missing' : stock === 0 ? 'out' : stock <= minimum ? 'low' : 'in';
@@ -195,6 +296,39 @@ export function analyzeStock(products, kiosk, closing = null) {
     missing: rows.filter(row => row.status === 'missing').length };
 }
 
+export function lowStockProducts(products, { kiosk, locationIds, closing, officeStocks }) {
+  let low;
+  if (officeStocks == null) {
+    low = analyzeStock(products, kiosk, closing, locationIds).rows
+      .filter(row => row.status === 'out' || row.status === 'low');
+  } else {
+    const office = new Map(officeStocks.map(row => [JSON.stringify([row.productId, row.locationId]), row]));
+    low = products.flatMap(product => {
+      const minimum = numeric(product.backOfficeMinimumStock);
+      const size = numeric(product.unitsPerBox);
+      if (statusOf(product) !== 'ACTIVE' || minimum <= 0 || (size <= 0 && productRole(product) !== 'CHILD')) return [];
+      return (product.locationStocks || []).flatMap(site => {
+        if (!withinKiosk(site.locationId, kiosk) || (locationIds && !locationIds.has(site.locationId))) return [];
+        const balance = office.get(JSON.stringify([product.id, site.locationId]));
+        const stock = BigInt(balance?.boxes ?? 0) * BigInt(size) + BigInt(balance?.pcs ?? balance?.looseMinis ?? 0);
+        return stock <= BigInt(minimum)
+          ? [{ id: JSON.stringify([product.id, site.locationId]), productId: product.id, name: product.name,
+            detail: product.sku, kiosk: site.locationName, stock, minimum }]
+          : [];
+      });
+    });
+  }
+  const byProduct = new Map();
+  for (const row of low) {
+    if (!byProduct.has(row.productId)) byProduct.set(row.productId,
+      { id: row.productId, name: row.name, detail: row.detail, value: 0, balances: [] });
+    const product = byProduct.get(row.productId);
+    product.value += Number(row.stock);
+    product.balances.push(row);
+  }
+  return [...byProduct.values()];
+}
+
 export function analyzePresence(rows, { kiosk, promoterId, ...period }) {
   const buckets = reportBuckets(period).map(bucket => ({ ...bucket, work: 0, verified: 0, people: new Set(), records: 0 }));
   if (!buckets.length) return null;
@@ -202,6 +336,7 @@ export function analyzePresence(rows, { kiosk, promoterId, ...period }) {
   const size = buckets[0].last - start + 1;
   const people = new Set();
   const promoters = new Map();
+  const gpsByPromoter = new Map();
   let work = 0;
   let verified = 0;
   let kioskInSeconds = 0;
@@ -234,6 +369,14 @@ export function analyzePresence(rows, { kiosk, promoterId, ...period }) {
     promoter.verified += verifiedMinutes;
     promoter.kioskInSeconds += inside;
     promoter.kioskOutSeconds += outside;
+    if (inside + outside > 0) {
+      if (!gpsByPromoter.has(id)) gpsByPromoter.set(id, new Map());
+      const samples = gpsByPromoter.get(id);
+      const point = samples.get(bucket.first) || { inside: 0, outside: 0 };
+      point.inside += inside;
+      point.outside += outside;
+      samples.set(bucket.first, point);
+    }
     if (workMinutes > 0 || verifiedMinutes > 0) {
       promoter.activeShifts++;
       if (row.promoterId) {
@@ -254,6 +397,7 @@ export function analyzePresence(rows, { kiosk, promoterId, ...period }) {
   return {
     recorded: people.size, work, verified, kioskInSeconds, kioskOutSeconds, belowTarget, endedShifts,
     promoters: [...promoters.values()],
+    gpsByPromoter,
     buckets: buckets.map(bucket => ({ ...bucket, people: bucket.people.size })),
   };
 }

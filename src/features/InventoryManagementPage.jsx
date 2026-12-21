@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDownUp, ChevronLeft, ChevronRight, RefreshCw, Warehouse, AlertTriangle, Users } from 'lucide-react';
 import { repository, request } from '../core/api.js';
 import { analyzeStock, offsetDate, rangeLength, todayKey } from './dashboardAnalysis.js';
@@ -11,7 +11,7 @@ import './inventory-management.css';
 const roles = { SUPER_ADMIN: 'Super admin', ADMIN: 'Admin', INVENTORY_MANAGER: 'Inventory manager', PROMOTER_MANAGER: 'Promoter manager', PROMOTER: 'Promoter' };
 const number = new Intl.NumberFormat('en-IN').format;
 const timestamp = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
-const labels = { boxes: 'Sealed boxes', looseMinis: 'Loose units', unitsPerBox: 'Units per box', kioskStock: 'Kiosk units', minimumStock: 'Kiosk minimum', backOfficeMinimumStock: 'Back-office minimum', totalMinimumStock: 'Combined minimum', mondayOnly: 'Monday-only updates' };
+const labels = { boxes: 'Cartons', pcs: 'Pcs', looseMinis: 'Pcs', unitsPerBox: 'Units per carton', kioskStock: 'Kiosk units', minimumStock: 'Kiosk minimum', backOfficeMinimumStock: 'Back-office minimum', totalMinimumStock: 'Combined minimum', mondayOnly: 'Monday-only updates' };
 const fieldName = field => labels[field] || field.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^\w/, char => char.toUpperCase());
 const valueText = value => value == null ? '—' : typeof value === 'boolean' ? (value ? 'Yes' : 'No') : typeof value === 'number' ? number(value) : typeof value === 'object' ? JSON.stringify(value) : String(value);
 const below = (balance, minimum) => minimum > 0 && balance <= BigInt(minimum);
@@ -20,15 +20,15 @@ function stockRows(products, officeStock) {
   const office = new Map(officeStock.map(row => [`${row.productId}/${row.locationId}`, row]));
   return products.filter(product => product.status === 'Active').flatMap(product => (product.locationStocks || []).map(site => {
     const id = `${product.id}/${site.locationId}`;
-    const { boxes = 0, looseMinis = 0 } = office.get(id) || {};
-    const backOffice = BigInt(boxes) * BigInt(product.unitsPerBox || 0) + BigInt(looseMinis);
+    const { boxes = 0, pcs = 0 } = office.get(id) || {};
+    const backOffice = BigInt(boxes) * BigInt(product.unitsPerBox || 0) + BigInt(pcs);
     const kiosk = site.recorded === false ? null : BigInt(site.stock);
     const total = kiosk == null ? null : backOffice + kiosk;
     const officeAvailable = product.unitsPerBox > 0 || product.role === 'CHILD';
     const kioskLow = kiosk != null && (kiosk === 0n || below(kiosk, product.minimumStock));
     const officeLow = officeAvailable && below(backOffice, product.backOfficeMinimumStock);
     const totalLow = total != null && below(total, product.totalMinimumStock);
-    return { id, product, site, boxes, looseMinis, backOffice, kiosk, total, officeAvailable, kioskLow, officeLow, totalLow,
+    return { id, product, site, boxes, pcs, backOffice, kiosk, total, officeAvailable, kioskLow, officeLow, totalLow,
       low: kioskLow || officeLow || totalLow };
   }));
 }
@@ -50,7 +50,7 @@ function ChangeCell({ change }) {
 }
 
 function eventType(event) {
-  const details = event.payload?.details || {};
+  const details = event.payload?.details || {}; const pcsSent = details.pcsSent ?? details.looseUnitsSent;
   if (details.unitsSent != null) return 'Transfer to kiosk';
   if (details.balance && event.actorRole === 'PROMOTER') return 'Promoter count';
   if (details.source === 'Admin physical count') return 'Physical count';
@@ -173,11 +173,11 @@ export default function InventoryManagementPage({ managerView = false }) {
         <label>Product or SKU<input value={search} onChange={event => { setSearch(event.target.value); setStockPage(0); }} placeholder="Search products" /></label>
         <label className="inventory-review-checkbox"><input type="checkbox" checked={lowOnly} onChange={event => { setLowOnly(event.target.checked); setStockPage(0); }} />Low stock only</label>
       </div>
-      {snapshot?.office.unassignedBoxes > 0 && <p className="error">{number(snapshot.office.unassignedBoxes)} legacy boxes have no location and are excluded from comparisons.</p>}
-      <div className="inventory-review-table" role="region" aria-label="Current stock comparison" tabIndex={0}><table><thead><tr><th>Product / SKU</th><th>Location</th><th>Sealed boxes</th><th>Loose units</th><th>Back-office units</th><th>Kiosk units</th><th>Combined units</th><th>Status</th><th>History</th></tr></thead><tbody>
+      {snapshot?.office.unassignedBoxes > 0 && <p className="error">{number(snapshot.office.unassignedBoxes)} legacy cartons have no location and are excluded from comparisons.</p>}
+      <div className="inventory-review-table" role="region" aria-label="Current stock comparison" tabIndex={0}><table><thead><tr><th>Product / SKU</th><th>Location</th><th>Cartons</th><th>Pcs</th><th>Back-office units</th><th>Kiosk units</th><th>Combined units</th><th>Status</th><th>History</th></tr></thead><tbody>
         {visibleRows.slice(currentPage * 25, (currentPage + 1) * 25).map(row => <tr key={row.id}>
           <td><strong>{row.product.name}</strong><small>{row.product.sku} · {row.product.role === 'CHILD' ? 'Minis' : 'Units'}</small></td><td>{row.site.locationName}</td>
-          <td>{row.product.unitsPerBox > 0 ? number(row.boxes) : '—'}{row.product.unitsPerBox > 0 && <small>{number(row.product.unitsPerBox)} per box</small>}</td><td>{row.officeAvailable ? number(row.looseMinis) : '—'}</td>
+          <td>{row.product.unitsPerBox > 0 ? number(row.boxes) : '—'}{row.product.unitsPerBox > 0 && <small>{number(row.product.unitsPerBox)} per carton</small>}</td><td>{row.officeAvailable ? number(row.pcs) : '—'}</td>
           <td>{row.officeAvailable ? <Balance amount={row.backOffice} minimum={row.product.backOfficeMinimumStock} low={row.officeLow} /> : '—'}</td><td><Balance amount={row.kiosk} minimum={row.product.minimumStock} low={row.kioskLow} /></td><td><Balance amount={row.total} minimum={row.product.totalMinimumStock} low={row.totalLow} /></td>
           <td><span className={'inventory-review-tag ' + (row.low ? 'inventory-review-low' : '')}>{row.kiosk == null ? 'Kiosk stock not entered' : row.kiosk === 0n ? 'Kiosk empty' : row.low ? 'Low stock' : 'No alert'}</span></td><td><button className="plain" onClick={() => setFocus({ productId: row.product.id, locationId: row.site.locationId, id: row.id })}>View trend</button></td>
         </tr>)}
@@ -199,7 +199,7 @@ export default function InventoryManagementPage({ managerView = false }) {
         <label>Product<select value={eventProduct} onChange={event => updateProduct(event.target.value)}><option value="">All products and stock settings</option>{products.map(row => <option key={row.id} value={row.id}>{row.name} ({row.sku})</option>)}</select></label></div>
       {eventsError && <p className="error" role="alert">{eventsError}</p>}
       <div className="inventory-review-table" role="region" aria-label="Inventory change ledger" tabIndex={0}><table className="inventory-review-ledger"><thead><tr><th>Date / time (IST)</th><th>Changed by</th><th>Operation</th><th>Product / location</th><th>Before → after / difference</th></tr></thead><tbody>
-        {events?.events.map(event => { const details = event.payload?.details || {}; return <tr key={event.id}><td>{timestamp.format(new Date(event.occurredAt))}</td><td><strong>{event.actorName}</strong><small>{roles[event.actorRole] || event.actorRole}</small></td><td><strong>{eventType(event)}</strong>{details.unitsSent != null && <small>{number(details.unitsSent)} units sent{details.boxesSent != null ? ` · ${number(details.boxesSent)} boxes` : ''}{details.looseUnitsSent ? ` · ${number(details.looseUnitsSent)} loose` : ''}</small>}</td><td><strong>{event.recordLabel || 'Inventory settings'}</strong>{details.location && <small>{details.location}</small>}</td><td>{event.payload?.changes?.length ? event.payload.changes.map(change => <ChangeCell key={change.field} change={change} />) : '—'}</td></tr>; })}
+        {events?.events.map(event => { const details = event.payload?.details || {}; const pcsSent = details.pcsSent ?? details.looseUnitsSent; return <tr key={event.id}><td>{timestamp.format(new Date(event.occurredAt))}</td><td><strong>{event.actorName}</strong><small>{roles[event.actorRole] || event.actorRole}</small></td><td><strong>{eventType(event)}</strong>{details.unitsSent != null && <small>{number(details.unitsSent)} units sent{details.boxesSent != null ? ` · ${number(details.boxesSent)} cartons` : ''}{pcsSent ? ` · ${number(pcsSent)} pcs` : ''}</small>}</td><td><strong>{event.recordLabel || 'Inventory settings'}</strong>{details.location && <small>{details.location}</small>}</td><td>{event.payload?.changes?.length ? event.payload.changes.map(change => <ChangeCell key={change.field} change={change} />) : '—'}</td></tr>; })}
         {!events?.events.length && <tr><td colSpan={5} className="empty">{!activityValid ? 'Select a valid activity period.' : !events && !eventsError ? 'Loading changes…' : 'No changes match the filters.'}</td></tr>}
       </tbody></table></div>
       <div className="inventory-review-pagination"><span>Page {cursors.length}</span><button className="plain" disabled={cursors.length === 1 || !events} onClick={() => setCursors(values => values.slice(0, -1))}><ChevronLeft />Previous</button><button className="plain" disabled={!events?.nextBefore} onClick={() => setCursors(values => [...values, events.nextBefore])}>Next<ChevronRight /></button></div>

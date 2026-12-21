@@ -40,7 +40,7 @@ export function prepareProductPricing(product, products) {
   if (product.hasBox) {
     const unitsPerBox = Number(product.boxSizeDraft);
     if (!Number.isInteger(unitsPerBox) || unitsPerBox < 1 || unitsPerBox > MAX_UNITS_PER_BOX)
-      throw new Error('Units per box must be a whole number from 1 to 2,147,483,647.');
+      throw new Error('Units per carton must be a whole number from 1 to 2,147,483,647.');
     common.unitsPerBox = unitsPerBox;
   }
   if (role === 'PARENT') {
