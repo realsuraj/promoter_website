@@ -33,7 +33,7 @@ function saleProductSummary(sale) {
     const parent = `${item.productName || item.name || 'Product'} × ${item.quantity ?? 0}`;
     const children = Array.isArray(item.children) ? item.children : [];
     return children.length
-      ? `${parent} (${children.map(child => `${child.productName || child.name || 'Child'} × ${child.quantity ?? 0}`).join(', ')})`
+      ? `(${children.map(child => `${child.productName || child.name || 'Child'} × ${child.quantity ?? 0}`).join(', ')}) ${parent}`
       : parent;
   }).join('; ');
 }
@@ -46,26 +46,31 @@ function SalesProductThumb({ product, child = false }) {
     : <span className={`sales-product-thumb sales-product-placeholder ${child ? 'sales-child-thumb' : ''}`} aria-hidden="true"><Package /></span>;
 }
 
-function SalesProductsCell({ sale, productsById }) {
-  return <div className="sales-products">{sale.items.map((item, itemIndex) => {
-    const parentName = item.productName || item.name || 'Product';
-    const key = `${item.productId ?? 'item'}-${itemIndex}`;
-    const parent = <>
-      <SalesProductThumb product={productsById[item.productId]} />
-      <strong>{parentName} × {item.quantity ?? 0}</strong>
-    </>;
-    if (!Array.isArray(item.children) || !item.children.length) {
-      return <div className="sales-pack-main" key={key}>{parent}</div>;
-    }
-    return <details className="sales-pack" key={key}>
-      <summary className="sales-pack-main">{parent}<ChevronDown className="sales-pack-chevron" aria-hidden="true" /></summary>
-      <ul className="sales-child-list">{item.children.map((child, childIndex) =>
+function SalesPack({ item, productsById }) {
+  const [expanded, setExpanded] = useState(true);
+  const parent = <>
+    <SalesProductThumb product={productsById[item.productId]} />
+    <strong>{item.productName || item.name || 'Product'} × {item.quantity ?? 0}</strong>
+  </>;
+  if (!Array.isArray(item.children) || !item.children.length) {
+    return <div className="sales-pack-main">{parent}</div>;
+  }
+  return <div className="sales-pack">
+    {expanded && <ul className="sales-child-list">{item.children.map((child, childIndex) =>
         <li key={`${child.productId ?? 'child'}-${childIndex}`}>
           <SalesProductThumb product={productsById[child.productId]} child />
           <span>{child.productName || child.name || 'Child'} × {child.quantity ?? 0}</span>
-        </li>)}</ul>
-    </details>;
-  })}</div>;
+        </li>)}</ul>}
+    <button type="button" className="sales-pack-main" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      {parent}<ChevronDown className="sales-pack-chevron" aria-hidden="true" />
+    </button>
+  </div>;
+}
+
+function SalesProductsCell({ sale, productsById }) {
+  return <div className="sales-products">{sale.items.map((item, index) =>
+    <SalesPack key={`${item.productId ?? 'item'}-${index}`} item={item} productsById={productsById} />
+  )}</div>;
 }
 
 export default function CrudPage({ config, onExportAccess, canEditSales = false }) {

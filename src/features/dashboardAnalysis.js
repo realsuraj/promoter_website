@@ -1,4 +1,5 @@
 import { businessDateKey, saleDateKey } from '../core/businessTime.js';
+import { childProductsFirst, productRole } from './productPricing.js';
 
 const DAY = 86_400_000;
 const dayNumber = value => {
@@ -173,7 +174,7 @@ export function analyzeStock(products, kiosk, closing = null) {
   const historical = closing && new Map(closing.map(row => [JSON.stringify([row.productId, row.locationId]), row.stock]));
   const rows = [];
   const balances = [];
-  for (const product of products) {
+  for (const product of [...products].sort(childProductsFirst)) {
     if (statusOf(product) !== 'ACTIVE') continue;
     const minimum = numeric(product.minimumStock);
     for (const site of product.locationStocks || []) {
@@ -182,13 +183,14 @@ export function analyzeStock(products, kiosk, closing = null) {
       const stock = historical ? historical.get(JSON.stringify([product.id, site.locationId])) ?? null : current;
       const status = stock == null ? 'missing' : stock === 0 ? 'out' : stock <= minimum ? 'low' : 'in';
       const row = { id: `${product.id}/${site.locationId}`, productId: product.id, locationId: site.locationId,
-        kiosk: site.locationName, name: product.name, detail: product.sku, stock, current, minimum, status };
+        kiosk: site.locationName, name: product.name, detail: product.sku, stock, current, minimum, status, role: productRole(product) };
       balances.push(row);
       if (status !== 'in') rows.push(row);
     }
   }
   const rank = { out: 0, low: 1, missing: 2 };
-  rows.sort((a, b) => rank[a.status] - rank[b.status] || (b.minimum - b.stock) - (a.minimum - a.stock) || a.name.localeCompare(b.name));
+  rows.sort((a, b) => childProductsFirst(a, b) || rank[a.status] - rank[b.status] ||
+    (b.minimum - b.stock) - (a.minimum - a.stock) || a.name.localeCompare(b.name));
   return { rows, balances, out: rows.filter(row => row.status === 'out').length,
     missing: rows.filter(row => row.status === 'missing').length };
 }

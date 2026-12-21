@@ -4,6 +4,7 @@ import { repository, request } from '../core/api.js';
 import { analyzeStock, offsetDate, rangeLength, todayKey } from './dashboardAnalysis.js';
 import DailyStockReconciliation from './DailyStockReconciliation.jsx';
 import { StockTimeline } from './DashboardCharts.jsx';
+import { childProductsFirst } from './productPricing.js';
 import './analytics-dashboard.css';
 import './inventory-management.css';
 
@@ -117,11 +118,13 @@ export default function InventoryManagementPage({ managerView = false }) {
     return () => controller.abort();
   }, [period, actorId, eventProduct, before, revision, managerView, activityValid]);
 
-  const products = snapshot?.products || [];
+  const products = useMemo(() => [...(snapshot?.products || [])].sort(childProductsFirst), [snapshot]);
   const rows = useMemo(() => snapshot ? stockRows(snapshot.products, snapshot.office.stocks) : [], [snapshot]);
   const scopedRows = rows.filter(row => (!location || row.site.locationId === location) &&
     `${row.product.name} ${row.product.sku || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
-  const visibleRows = scopedRows.filter(row => !lowOnly || row.low).sort((a, b) => Number(b.low) - Number(a.low) || a.product.name.localeCompare(b.product.name) || a.site.locationName.localeCompare(b.site.locationName));
+  const visibleRows = scopedRows.filter(row => !lowOnly || row.low).sort((a, b) =>
+    childProductsFirst(a.product, b.product) || Number(b.low) - Number(a.low) ||
+    a.product.name.localeCompare(b.product.name) || a.site.locationName.localeCompare(b.site.locationName));
   const stock = useMemo(() => analyzeStock(products, location), [products, location]);
   const currentPage = Math.min(stockPage, Math.max(0, Math.ceil(visibleRows.length / 25) - 1));
   const comparison = useMemo(() => {

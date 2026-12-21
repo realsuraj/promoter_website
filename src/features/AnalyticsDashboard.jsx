@@ -268,12 +268,13 @@ function ProductPerformance({ stats, latest, onViewDate, mode, onMode }) {
     {latest && <button className="plain" type="button" onClick={() => onViewDate(latest, latest)}>View sales on {date(latest)}</button>}
     <DashboardTable key={mode} label="Product performance" rows={rows} empty="No product lines match this selection." columns={[
       { label: variants ? 'Child variant' : 'Product', render: row => <>
-        {nameCell(row)}
-        <small>Last sold {date(dayDate(row.lastSold))} (IST)</small>
-        {variants ? <small>In {row.parents.join(', ')}</small> : Boolean(row.children.length) && <details className="dashboard-pack">
+        {!variants && Boolean(row.children.length) && <details className="dashboard-pack">
           <summary>{count(row.children.length)} child {row.children.length === 1 ? 'variant' : 'variants'}</summary>
           <ul>{row.children.map(child => <li key={child.id}>{child.name}{child.detail && ` · ${child.detail}`} · {count(child.units)} pieces · {count(child.orders)} orders</li>)}</ul>
         </details>}
+        {nameCell(row)}
+        <small>Last sold {date(dayDate(row.lastSold))} (IST)</small>
+        {variants && <small>In {row.parents.join(', ')}</small>}
       </> },
       { ...unitColumn, label: variants ? 'Pieces' : 'Units' }, orderColumn, ...(!variants ? [revenueColumn] : []),
     ]} />

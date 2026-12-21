@@ -1,4 +1,6 @@
 export const productRole = product => product?.role || 'PARENT';
+export const childProductsFirst = (left, right) =>
+  Number(productRole(right) === 'CHILD') - Number(productRole(left) === 'CHILD');
 export const parentIdsFor = product => product.parentIds || [];
 export const isProductAvailableAt = (product, locationId) => product.locationIds == null || product.locationIds.includes(locationId);
 export const MAX_UNITS_PER_BOX = 2147483647;

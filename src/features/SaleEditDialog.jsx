@@ -124,24 +124,6 @@ export default function SaleEditDialog({ sale, onClose, onSaved }) {
           const product = products.find(option => option.id === item.productId);
           return <fieldset className="sale-edit-line" key={item.key}>
             <legend>Product {index + 1}</legend>
-            <div className="sale-edit-line-fields">
-              <label>Product<select required value={item.productId} onChange={event => {
-                const selected = parents.find(option => option.id === event.target.value);
-                lineChange(item.key, previous => ({ ...previous, productId: selected?.id || '', children: [],
-                  unitPrice: selected?.totalPrice ?? selected?.price ?? '' }));
-              }}>
-                <option value="">Select product</option>
-                {item.productId && !parents.some(option => option.id === item.productId) &&
-                  <option value={item.productId}>{product?.name || item.productName || item.productId} (recorded)</option>}
-                {parents.map(productOption)}
-              </select></label>
-              <label>Quantity<input type="number" required min="1" max="1000000" value={item.quantity}
-                onChange={event => lineChange(item.key, previous => ({ ...previous, quantity: event.target.value }))} /></label>
-              <label>Unit price (₹)<input type="number" required min="0" max="9999999999.99" step=".01" value={item.unitPrice}
-                onChange={event => lineChange(item.key, previous => ({ ...previous, unitPrice: event.target.value }))} /></label>
-              <button type="button" className="plain" aria-label={'Remove product ' + (index + 1)}
-                onClick={() => change('items', draft.items.filter(line => line.key !== item.key))}><Trash2 /></button>
-            </div>
             {item.children.map((child, childIndex) => {
               const patchChild = patch => lineChange(item.key, previous => ({
                 ...previous, children: previous.children.map(entry => entry.key === child.key ? { ...entry, ...patch } : entry),
@@ -163,6 +145,24 @@ export default function SaleEditDialog({ sale, onClose, onSaved }) {
               onClick={() => lineChange(item.key, previous => ({
                 ...previous, children: [...previous.children, { key: nextKey(), productId: '', quantity: 1 }],
               }))}><Plus />Add child product</button>}
+            <div className="sale-edit-line-fields">
+              <label>Product<select required value={item.productId} onChange={event => {
+                const selected = parents.find(option => option.id === event.target.value);
+                lineChange(item.key, previous => ({ ...previous, productId: selected?.id || '', children: [],
+                  unitPrice: selected?.totalPrice ?? selected?.price ?? '' }));
+              }}>
+                <option value="">Select product</option>
+                {item.productId && !parents.some(option => option.id === item.productId) &&
+                  <option value={item.productId}>{product?.name || item.productName || item.productId} (recorded)</option>}
+                {parents.map(productOption)}
+              </select></label>
+              <label>Quantity<input type="number" required min="1" max="1000000" value={item.quantity}
+                onChange={event => lineChange(item.key, previous => ({ ...previous, quantity: event.target.value }))} /></label>
+              <label>Unit price (₹)<input type="number" required min="0" max="9999999999.99" step=".01" value={item.unitPrice}
+                onChange={event => lineChange(item.key, previous => ({ ...previous, unitPrice: event.target.value }))} /></label>
+              <button type="button" className="plain" aria-label={'Remove product ' + (index + 1)}
+                onClick={() => change('items', draft.items.filter(line => line.key !== item.key))}><Trash2 /></button>
+            </div>
           </fieldset>;
         })}
         <div className="sale-edit-totals">

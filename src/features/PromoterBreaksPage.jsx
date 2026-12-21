@@ -24,6 +24,27 @@ function timestamp(value, timeZone) {
   }).format(new Date(value));
 }
 
+function durationFields(total) {
+  return { hours: String(Math.floor(total / 60)), minutes: String(total % 60) };
+}
+
+function toDurationMinutes({ hours, minutes }) {
+  const h = Number(hours);
+  const m = Number(minutes);
+  if (hours === '' || minutes === '' || !Number.isInteger(h) || !Number.isInteger(m)
+    || h < 0 || h > 23 || m < 0 || m > 59) return 0;
+  return h * 60 + m;
+}
+
+function DurationFields({ value, onChange, disabled }) {
+  return <div className="promoter-break-duration" role="group" aria-label="Break duration">
+    <label>Hours<input type="number" min="0" max="23" step="1" value={value.hours} required disabled={disabled}
+      onChange={event => onChange({ ...value, hours: event.target.value })} /></label>
+    <label>Minutes<input type="number" min="0" max="59" step="1" value={value.minutes} required disabled={disabled}
+      onChange={event => onChange({ ...value, minutes: event.target.value })} /></label>
+  </div>;
+}
+
 function BreakReport({ promoters }) {
   const today = businessDateKey();
   const [from, setFrom] = useState(today);
@@ -86,10 +107,12 @@ function BreakSettings({ promoters }) {
   const [promoterId, setPromoterId] = useState('');
   const [loaded, setLoaded] = useState(null);
   const [newLabel, setNewLabel] = useState('');
+  const [newDuration, setNewDuration] = useState(() => durationFields(15));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const types = loaded?.promoterId === promoterId ? loaded.types : null;
+  const newMinutes = toDurationMinutes(newDuration);
   const typePath = '/admin/break-types' + (promoterId ? '?' + new URLSearchParams({ promoterId }) : '');
 
   useEffect(() => {
@@ -105,7 +128,10 @@ function BreakSettings({ promoters }) {
     try {
       await request(path, method, body);
       setMessage(confirmation);
-      if (method === 'POST') setNewLabel('');
+      if (method === 'POST') {
+        setNewLabel('');
+        setNewDuration(durationFields(15));
+      }
       setLoaded({ promoterId, types: await request(typePath) });
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
@@ -120,16 +146,19 @@ function BreakSettings({ promoters }) {
       </fieldset>
       {!promoterId && <form onSubmit={event => {
         event.preventDefault();
-        save(typePath, 'POST', { label: newLabel.trim() }, 'Break type added.');
+        if (newLabel.trim() && newMinutes) {
+          save(typePath, 'POST', { label: newLabel.trim(), durationMinutes: newMinutes }, 'Break type added.');
+        }
       }}>
         <label>New break name<input value={newLabel} maxLength={80} disabled={busy}
           onChange={event => setNewLabel(event.target.value)} required /></label>
-        <button className="blue" disabled={busy || !newLabel.trim()}>Add break type</button>
+        <DurationFields value={newDuration} onChange={setNewDuration} disabled={busy} />
+        <button className="blue" disabled={busy || !newLabel.trim() || !newMinutes}>Add break type</button>
       </form>}
     </div>
     <p>{promoterId
       ? 'Choose which shared break types this promoter can use. A globally disabled type is unavailable to everyone.'
-      : 'Add, rename, or disable break types for all promoters.'}</p>
+      : 'Set the countdown for each shared break type. Enter at least one minute.'}</p>
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {!types ? !error && <p role="status">Loading settings…</p> :
@@ -141,21 +170,26 @@ function BreakSettings({ promoters }) {
                 onChange={event => save('/admin/promoters/' + encodeURIComponent(promoterId) + '/break-types/' + type.id,
                   'PUT', { allowed: event.target.checked }, 'Promoter break availability saved.')} /> Allowed for this promoter</label>
             </div>
-          : <TypeEditor key={type.id + type.label + type.active} type={type} busy={busy} save={save} />)}
+          : <TypeEditor key={JSON.stringify([type.id, type.label, type.active, type.durationMinutes])}
+              type={type} busy={busy} save={save} />)}
       </div>}
   </section>;
 }
 
 function TypeEditor({ type, busy, save }) {
+  const savedMinutes = type.durationMinutes ?? 15;
   const [label, setLabel] = useState(type.label);
   const [active, setActive] = useState(type.active);
-  const valid = label.trim() && (label.trim() !== type.label || active !== type.active);
+  const [breakDuration, setBreakDuration] = useState(() => durationFields(savedMinutes));
+  const minutes = toDurationMinutes(breakDuration);
+  const valid = label.trim() && minutes && (label.trim() !== type.label || active !== type.active || minutes !== savedMinutes);
   return <form className="promoter-break-row" onSubmit={event => {
     event.preventDefault();
-    save('/admin/break-types/' + type.id, 'PUT', { label: label.trim(), active }, 'Break type saved.');
+    if (valid) save('/admin/break-types/' + type.id, 'PUT', { label: label.trim(), active, durationMinutes: minutes }, 'Break type saved.');
   }}>
     <label>Break name<input value={label} maxLength={80} disabled={busy}
       onChange={event => setLabel(event.target.value)} required /></label>
+    <DurationFields value={breakDuration} onChange={setBreakDuration} disabled={busy} />
     <label><input type="checkbox" checked={active} disabled={busy}
       onChange={event => setActive(event.target.checked)} /> Available to promoters</label>
     <button className="plain" disabled={busy || !valid}>Save</button>

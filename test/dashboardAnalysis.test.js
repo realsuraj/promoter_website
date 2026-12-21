@@ -3,6 +3,16 @@ import test from 'node:test';
 import { saleDateKey, saleTimeKey } from '../src/core/businessTime.js';
 import { analyzePresence, analyzeSales, analyzeStock, analyzeStockHistory, dayDate, latestProductSaleDate, offsetDate, prepareDashboardSales, rangeLength, shareBreakdown } from '../src/features/dashboardAnalysis.js';
 
+test('stock lists show child products before parent products', () => {
+  const products = [
+    { id: 'parent', name: 'Assorted pack', status: 'Active', role: 'PARENT', locationStocks: [{ locationId: 'a', stock: 0 }] },
+    { id: 'child', name: 'Vanilla mini', status: 'Active', role: 'CHILD', minimumStock: 5, locationStocks: [{ locationId: 'a', stock: 2 }] },
+  ];
+  const stock = analyzeStock(products, 'a');
+  assert.deepEqual(stock.balances.map(row => row.productId), ['child', 'parent']);
+  assert.deepEqual(stock.rows.map(row => row.productId), ['child', 'parent']);
+});
+
 test('stock watch distinguishes missing balances, zero and the minimum at each cutoff', () => {
   const products = [{ id: 'p', name: 'Pack', status: 'Active', minimumStock: 5, locationStocks: [
     { locationId: 'a', stock: 0, recorded: false }, { locationId: 'b', stock: 0, recorded: true },

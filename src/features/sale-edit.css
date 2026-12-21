@@ -10,7 +10,7 @@
 .sale-edit-items-heading h3 { margin: 0; font-size: 16px; }
 .sale-edit-line { min-width: 0; margin: 10px 0 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 .sale-edit-line legend { padding-inline: 5px; font-size: 13px; font-weight: 650; }
-.sale-edit-add-child { margin-top: 8px; }
+.sale-edit-add-child { margin-block: 8px; }
 .sale-edit-totals .sale-edit-override { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 560px) {
   .sale-edit-fields { grid-template-columns: minmax(0, 1fr); }
