@@ -651,12 +651,22 @@ th .sort { min-height: auto; padding: 0; background: transparent; color: inherit
 .presence-neutral { background: var(--field); color: var(--muted); }
 .presence-muted { display: block; font-size: 11px; color: var(--muted); margin-top: 5px; }
 .presence-panel progress { display: block; width: 120px; height: 5px; margin-top: 7px; accent-color: var(--accent); }
-.presence-child>td { padding: 0!important; }
-.presence-panel:has(.presence-child) > .tablewrap > table > thead th { position: static; }
-.presence-details { padding: 18px 22px; background: var(--field); border-left: 3px solid var(--mint-edge); }
+.presence-attendance-dialog { width: min(1120px,calc(100% - 32px)); max-height: 90dvh; margin: auto; padding: 0; overflow: hidden; }
+.presence-attendance-dialog[open] { display: flex; flex-direction: column; }
+.presence-attendance-dialog > header, .presence-attendance-dialog > form { flex: none; }
+.presence-dialog-context { margin: 5px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.presence-dialog-views { display: flex; flex: none; flex-wrap: wrap; gap: 8px; padding: 12px 22px; border-bottom: 1px solid var(--soft-line); }
+.presence-dialog-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 22px; }
+.presence-dialog-body > p { margin: 20px 0; }
+.presence-dialog-body > .promoter-break-panel { padding: 18px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+.presence-details { padding: 18px 0 22px; }
 .presence-detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
 .presence-detail-head span,.presence-details>p { font-size: 12px; color: var(--muted); line-height: 1.6; }
-.presence-timeline { margin-top: 10px; border-collapse: separate; border-spacing: 0; font-size: 12px; min-width: 790px; }
+.presence-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(135px,100%),1fr)); gap: 12px; margin: 16px 0; }
+.presence-summary > div { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.presence-summary dt { font-size: 12px; color: var(--muted); }
+.presence-summary dd { margin: 6px 0 0; font-weight: 600; }
+.presence-timeline { margin-top: 10px; border-collapse: separate; border-spacing: 0; font-size: 12px; min-width: 660px; }
 .presence-timeline thead th { position: sticky; top: 0; z-index: 1; }
 .presence-timeline td { vertical-align: top; }
 .presence-timeline a { color: var(--accent); }

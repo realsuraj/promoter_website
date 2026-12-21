@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
-import { repository, request } from '../core/api.js';
-import { businessDateKey } from '../core/businessTime.js';
+import { request } from '../core/api.js';
 import './inventory-management.css';
 import './promoter-breaks.css';
 
@@ -12,16 +10,11 @@ function PromoterSelect({ value, onChange, promoters, empty }) {
   </select></label>;
 }
 
-function duration(seconds) {
+export function duration(seconds) {
+  if (seconds == null) return "\u2014";
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor(seconds % 3600 / 60);
   return [hours ? hours + 'h' : '', minutes || hours ? minutes + 'm' : '', seconds % 60 + 's'].filter(Boolean).join(' ');
-}
-
-function timestamp(value, timeZone) {
-  return new Intl.DateTimeFormat('en-IN', {
-    timeZone, dateStyle: 'medium', timeStyle: 'medium',
-  }).format(new Date(value));
 }
 
 function durationFields(total) {
@@ -45,65 +38,7 @@ function DurationFields({ value, onChange, disabled }) {
   </div>;
 }
 
-function BreakReport({ promoters }) {
-  const today = businessDateKey();
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(today);
-  const [promoterId, setPromoterId] = useState('');
-  const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState(null);
-  const query = new URLSearchParams({ from, to });
-  if (promoterId) query.set('promoterId', promoterId);
-  const key = query.toString();
-  const valid = !!from && !!to && from <= to && to <= today
-    && (Date.parse(to) - Date.parse(from)) / 86400000 < 93;
-
-  useEffect(() => {
-    if (!valid) return;
-    const controller = new AbortController();
-    request('/admin/breaks?' + key, 'GET', undefined, true, { signal: controller.signal })
-      .then(rows => { if (!controller.signal.aborted) setResult({ key, revision, rows }); })
-      .catch(error => {
-        if (!controller.signal.aborted) setResult({ key, revision, error: error.message });
-      });
-    return () => controller.abort();
-  }, [key, revision, valid]);
-
-  const current = valid && result?.key === key && result.revision === revision ? result : null;
-  const rows = current?.rows || [];
-  const total = rows.reduce((sum, row) => sum + row.entry.durationSeconds, 0);
-  return <section className="panel promoter-break-panel" aria-label="Break log">
-    <div className="promoter-break-fields">
-      <label>From<input type="date" value={from} max={today} onChange={event => setFrom(event.target.value)} /></label>
-      <label>To<input type="date" value={to} max={today} onChange={event => setTo(event.target.value)} /></label>
-      <PromoterSelect value={promoterId} onChange={setPromoterId} promoters={promoters} empty="All promoters" />
-      <button type="button" className="plain" onClick={() => setRevision(value => value + 1)}><RefreshCw />Refresh</button>
-    </div>
-    {!valid ? <p className="error" role="alert">Choose a date range of up to 93 days ending today or earlier.</p>
-      : current?.error ? <p className="error" role="alert">{current.error}</p>
-      : !current ? <p role="status">Loading breaks…</p>
-      : <>
-        <p><strong>{rows.length}</strong> breaks · <strong>{duration(total)}</strong> total logged time
-          {rows.some(row => !row.entry.endedAt) && ' including breaks in progress'}</p>
-        <div className="inventory-review-table" role="region" aria-label="Recorded breaks" tabIndex={0}>
-          <table>
-            <thead><tr><th scope="col">Work date</th><th scope="col">Promoter</th><th scope="col">Kiosk</th>
-              <th scope="col">Break type</th><th scope="col">Started</th><th scope="col">Ended</th><th scope="col">Duration</th></tr></thead>
-            <tbody>{rows.map(({ entry, ...row }) => <tr key={entry.id}>
-              <td>{row.workDate}</td><td><strong>{row.promoter}</strong><small>{row.employeeCode}</small></td>
-              <td>{row.kiosk}</td><td>{entry.label}</td>
-              <td>{timestamp(entry.startedAt, row.timezone)}</td>
-              <td>{entry.endedAt ? timestamp(entry.endedAt, row.timezone) : 'In progress'}</td>
-              <td>{duration(entry.durationSeconds)}</td>
-            </tr>)}
-            {!rows.length && <tr><td colSpan={7} className="empty">No breaks recorded for these filters.</td></tr>}</tbody>
-          </table>
-        </div>
-      </>}
-  </section>;
-}
-
-function BreakSettings({ promoters }) {
+export function BreakSettings({ promoters }) {
   const [promoterId, setPromoterId] = useState('');
   const [loaded, setLoaded] = useState(null);
   const [newLabel, setNewLabel] = useState('');
@@ -150,7 +85,7 @@ function BreakSettings({ promoters }) {
           save(typePath, 'POST', { label: newLabel.trim(), durationMinutes: newMinutes }, 'Break type added.');
         }
       }}>
-        <label>New break name<input value={newLabel} maxLength={80} disabled={busy}
+        <label>Break type name<input value={newLabel} maxLength={80} disabled={busy}
           onChange={event => setNewLabel(event.target.value)} required /></label>
         <DurationFields value={newDuration} onChange={setNewDuration} disabled={busy} />
         <button className="blue" disabled={busy || !newLabel.trim() || !newMinutes}>Add break type</button>
@@ -187,33 +122,11 @@ function TypeEditor({ type, busy, save }) {
     event.preventDefault();
     if (valid) save('/admin/break-types/' + type.id, 'PUT', { label: label.trim(), active, durationMinutes: minutes }, 'Break type saved.');
   }}>
-    <label>Break name<input value={label} maxLength={80} disabled={busy}
+    <label>Break type name<input value={label} maxLength={80} disabled={busy}
       onChange={event => setLabel(event.target.value)} required /></label>
     <DurationFields value={breakDuration} onChange={setBreakDuration} disabled={busy} />
     <label><input type="checkbox" checked={active} disabled={busy}
       onChange={event => setActive(event.target.checked)} /> Available to promoters</label>
     <button className="plain" disabled={busy || !valid}>Save</button>
   </form>;
-}
-
-export default function PromoterBreaksPage() {
-  const [view, setView] = useState('log');
-  const [promoters, setPromoters] = useState([]);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let current = true;
-    repository('promoters').list()
-      .then(rows => { if (current) setPromoters(rows); })
-      .catch(error => { if (current) setError(error.message); });
-    return () => { current = false; };
-  }, []);
-  return <div className="inventory-review">
-    <div className="pagehead"><div><h1>Promoter Breaks</h1><p>Review breaks recorded during shifts and configure available break types.</p></div></div>
-    <div className="promoter-break-views" role="group" aria-label="Promoter breaks view">
-      <button aria-pressed={view === 'log'} className={view === 'log' ? 'blue' : 'plain'} onClick={() => setView('log')}>Break log</button>
-      <button aria-pressed={view === 'settings'} className={view === 'settings' ? 'blue' : 'plain'} onClick={() => setView('settings')}>Break settings</button>
-    </div>
-    {error && <p className="error" role="alert">Could not load the promoter list. {error}</p>}
-    {view === 'log' ? <BreakReport promoters={promoters} /> : <BreakSettings promoters={promoters} />}
-  </div>;
 }

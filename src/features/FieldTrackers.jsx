@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, List, Plus, RefreshCw, X, Camera, Pencil } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, ChevronLeft, ChevronRight, List, Plus, RefreshCw, X, Pencil } from 'lucide-react';
 import { request } from '../core/api.js';
 import { businessDateKey } from '../core/businessTime.js';
-import { asmKey, calendar, dates, examples, filterRows, monthDays, monthRows, months, pad, statuses, titles, tone, weeks } from './fieldCalendar.js';
-import FieldMasters from './FieldMasters.jsx';
+import { asmKey, calendar, dates, displayMonthCount, displayPeriod, examples, filterRows, monthDays, monthRows, months, pad, statuses, titles, tone, weeks } from './fieldCalendar.js';
+import { indiaCities, indiaStates } from './indiaLocations.js';
 import './field-trackers.css';
 
 const endpoint = tracker => '/admin/trackers/'+tracker;
@@ -16,13 +16,54 @@ function Status({value}) {
   return <span className={'ft-status '+tone(value)}><i />{value}</span>;
 }
 
-function Calendar({year,month,rows,travel,open}) {
+function VisibilityTimeline({year,month,rows,open,demo,add}) {
+  const today=businessDateKey();
+  const periods=month?[month]:months.map((_,i)=>i+1);
+  const [photos,setPhotos]=useState({});
+  useEffect(()=>{
+    if(demo) return;
+    const controller=new AbortController();
+    const urls=[];
+    setPhotos({});
+    for(const row of rows.filter(row=>row.hasPhoto)) {
+      request(endpoint('visibility')+'/'+row.serial+'/photo','GET',undefined,true,{binary:true,signal:controller.signal})
+        .then(blob=>{
+          if(controller.signal.aborted) return;
+          const url=URL.createObjectURL(blob);
+          urls.push(url);
+          setPhotos(previous=>({...previous,[row.serial]:url}));
+        }).catch(()=>{
+          if(!controller.signal.aborted) setPhotos(previous=>({...previous,[row.serial]:null}));
+        });
+    }
+    return ()=>{controller.abort();urls.forEach(url=>URL.revokeObjectURL(url));};
+  },[rows,demo]);
+  return <div className="ft-scroll" role="region" tabIndex={0} aria-label={month?'Monthly store displays':'Yearly store displays'}>
+    <div className={'ft-visibility '+(month?'ft-visibility-month':'')}>
+      {periods.map(period=><section className="ft-visibility-column" key={period} aria-label={months[period-1]}>
+        <div className={'ft-month '+(today.startsWith(year+'-'+pad(period))?'now':'')}>{months[period-1]}</div>
+        <div className="ft-visibility-badges">
+          {monthRows(rows,year,period).map(row=><button type="button" key={row.serial} className={'ft-visibility-badge '+tone(row.status)}
+            title={[row.store,row.brand,row.city,row.displayType,dates(row),row.status].filter(Boolean).join(' · ')} onClick={()=>open(row)}>
+            {(demo?row.image:photos[row.serial]) && <img className="ft-visibility-photo" src={demo?row.image:photos[row.serial]} alt="" loading="lazy"/>}
+            <b className="ft-visibility-outlet">{row.store}</b>
+          </button>)}
+        </div>
+        <div className="ft-visibility-add">
+          <button type="button" aria-label={'Add display for '+months[period-1]+' '+year} onClick={()=>add(period)}><Plus size={14}/>Add display</button>
+        </div>
+      </section>)}
+    </div>
+  </div>;
+}
+
+function Calendar({year,month,rows,travel,open,demo,add}) {
+  if (!travel) return <VisibilityTimeline year={year} month={month} rows={rows} open={open} demo={demo} add={add}/>;
   const today = businessDateKey();
   const card = row=><button type="button" className={'ft-event '+tone(row.status)} key={row.serial}
-    onClick={()=>open(row)} title={[row.status,row.asmName,row.city,dates(row),row.purpose || row.brand+' · '+row.store+' · '+row.displayType].join(' · ')}>
-    <b><i aria-label={row.status} />{pad(row.serial)}. {travel?row.asmName:row.store}</b>
-    <span>{row.city} · {travel?dates(row):row.displayType}</span>
-    {!travel && <span>{row.brand} {row.hasPhoto && <Camera size={12}/>}</span>}
+    onClick={()=>open(row)} title={[row.status,row.asmName,row.city,dates(row),row.purpose].join(' · ')}>
+    <b>{row.asmName}</b>
+    <span>{dates(row)}</span>
   </button>;
   if (month) {
     const days=monthDays(year,month);
@@ -54,7 +95,7 @@ function Calendar({year,month,rows,travel,open}) {
 function Sheet({rows,travel,open}) {
   return <div className="ft-scroll"><table><thead><tr>
     <th>No.</th>{!travel && <th>Brand</th>}<th>ASM</th><th>City</th>
-    {travel?<th>Purpose</th>:<><th>Store</th><th>Visibility</th><th>Photo</th></>}
+    {travel?<th>Purpose</th>:<><th>Outlet</th><th>Visibility</th><th>Photo</th></>}
     <th>From</th><th>To</th><th>Status</th><th>Details</th>
   </tr></thead><tbody>{rows.map(row=><tr key={row.serial}>
     <td>{pad(row.serial)}</td>{!travel && <td>{row.brand}</td>}<td>{row.asmName}</td><td>{row.city}</td>
@@ -64,7 +105,159 @@ function Sheet({rows,travel,open}) {
   </tr>)}</tbody></table></div>;
 }
 
-function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,manage,removed}) {
+function SearchChoice({label,id,value,options,onChange,placeholder,required=false}) {
+  const input=useRef(null);
+  useEffect(()=>{
+    const valid=!value||options.includes(value);
+    input.current.setCustomValidity(valid?'':'Select a '+label.toLowerCase()+' from the search results.');
+  },[value,options,label]);
+  return <label>{label}<input ref={input} type="text" list={id} value={value||''} required={required} placeholder={placeholder} autoComplete="off"
+    onChange={event=>onChange(options.find(option=>option.toLowerCase()===event.target.value.toLowerCase())||event.target.value)}/>
+    <datalist id={id}>{options.map(option=><option key={option} value={option}/>)}</datalist>
+  </label>;
+}
+
+function IndiaCitySelect({value,existing,onChange}) {
+  const originalCity=useRef(value);
+  const [states,setStates]=useState([]);
+  const [stateCode,setStateCode]=useState('');
+  const [stateText,setStateText]=useState('');
+  const [cities,setCities]=useState([]);
+  const [loading,setLoading]=useState(true);
+  useEffect(()=>{
+    let active=true;
+    indiaStates().then(items=>{
+      if(!active) return;
+      setStates(items);
+      const selected=items.find(state=>value?.endsWith(', '+state.name));
+      setStateCode(selected?.iso2||'');setStateText(selected?.name||'');
+      setLoading(false);
+    });
+    return ()=>{active=false;};
+  },[]);
+  useEffect(()=>{
+    let active=true;
+    setCities([]);
+    if(stateCode){
+      setLoading(true);
+      indiaCities(stateCode).then(items=>{if(active)setCities(items);}).catch(()=>{}).finally(()=>{if(active)setLoading(false);});
+    }
+    return ()=>{active=false;};
+  },[stateCode]);
+  const state=states.find(item=>item.iso2===stateCode);
+  const options=state?cities.map(city=>city+', '+state.name):[];
+  const cityNames=new Set(cities.map(city=>city.toLowerCase()));
+  const savedCities=[...new Set([...existing,originalCity.current].filter(Boolean))].filter(city=>!options.includes(city) &&
+    (!state||city===originalCity.current||city.endsWith(', '+state.name)||cityNames.has(city.toLowerCase()))).sort((a,b)=>a.localeCompare(b));
+  return <>
+    <SearchChoice label="State / UT" id="ft-india-states" value={stateText} options={states.map(item=>item.name)} placeholder={states.length?'Search state':'Loading Indian states…'} onChange={text=>{
+      setStateText(text);
+      const next=states.find(item=>item.name===text)?.iso2||'';
+      if(next!==stateCode){setStateCode(next);setCities([]);setLoading(!!next);onChange('');}
+    }}/>
+    <SearchChoice label="City" id="ft-india-cities" required value={value} options={[...options,...savedCities]} placeholder={loading?'Loading locations…':'Search city'} onChange={city=>{
+      const matchingState=states.find(item=>city.endsWith(', '+item.name));
+      if(matchingState){setStateCode(matchingState.iso2);setStateText(matchingState.name);}
+      onChange(city);
+    }}/>
+  </>;
+}
+
+function MonthPicker({value,onChange}) {
+  const [open,setOpen]=useState(false);
+  const [year,setYear]=useState(Number(value.slice(0,4)));
+  const [month,setMonth]=useState(Number(value.slice(5,7)));
+  return <div className="ft-month-picker">
+    <label>Start month<button type="button" aria-expanded={open} onClick={()=>{
+      setYear(Number(value.slice(0,4)));setMonth(Number(value.slice(5,7)));setOpen(!open);
+    }}>{months[Number(value.slice(5,7))-1]} {value.slice(0,4)} <CalendarDays size={16}/></button></label>
+    {open && <div className="ft-month-picker-panel">
+      <div className="ft-picker-year">
+        <button type="button" aria-label="Previous year" disabled={year<=1900} onClick={()=>setYear(year-1)}><ChevronLeft size={16}/></button>
+        <input aria-label="Year" type="number" min={1900} max={9999} value={year} onChange={e=>setYear(Number(e.target.value))} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/>
+        <button type="button" aria-label="Next year" disabled={year>=9999} onClick={()=>setYear(year+1)}><ChevronRight size={16}/></button>
+      </div>
+      <div className="ft-picker-months">{months.map((label,i)=><button type="button" key={label} aria-pressed={month===i+1} onClick={()=>setMonth(i+1)}>{label}</button>)}</div>
+      <div className="ft-picker-actions"><button type="button" onClick={()=>setOpen(false)}>Cancel</button>
+        <button type="button" className="blue" disabled={!Number.isInteger(year)||year<1900||year>9999} onClick={()=>{onChange(year+'-'+pad(month));setOpen(false);}}>OK</button>
+      </div>
+    </div>}
+  </div>;
+}
+
+function TripDatePicker({label,value,min='1900-01-01',onChange,open,onOpen}) {
+  const [year,setYear]=useState(Number(value.slice(0,4)));
+  const [month,setMonth]=useState(Number(value.slice(5,7)));
+  const [selected,setSelected]=useState(value);
+  const validYear=Number.isInteger(year)&&year>=1900&&year<=9999;
+  const viewMonth=year+'-'+pad(month);
+  const days=validYear?monthDays(year,month):[];
+  const today=businessDateKey();
+  function showDate(date) {
+    setSelected(date);setYear(Number(date.slice(0,4)));setMonth(Number(date.slice(5,7)));
+  }
+  function move(step) {
+    const next=month+step;
+    if(next<1||next>12)setYear(year+step);
+    setMonth(next<1?12:next>12?1:next);
+  }
+  return <div className="ft-month-picker">
+    <label>{label}<button type="button" aria-expanded={open} onClick={()=>{showDate(value);onOpen(!open);}}>
+      {value.slice(8)} {months[Number(value.slice(5,7))-1]} {value.slice(0,4)} <CalendarDays size={16}/>
+    </button></label>
+    {open && <div className="ft-month-picker-panel">
+      <div className="ft-picker-year">
+        <button type="button" aria-label="Previous month" disabled={!validYear||year===1900&&month===1} onClick={()=>move(-1)}><ChevronLeft size={16}/></button>
+        <select aria-label="Month" value={month} onChange={e=>setMonth(Number(e.target.value))}>
+          {months.map((item,i)=><option value={i+1} key={item}>{item}</option>)}
+        </select>
+        <input aria-label="Year" type="number" min={1900} max={9999} value={year} onChange={e=>setYear(Number(e.target.value))} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/>
+        <button type="button" aria-label="Next month" disabled={!validYear||year===9999&&month===12} onClick={()=>move(1)}><ChevronRight size={16}/></button>
+      </div>
+      <div className="ft-picker-days">
+        {['M','T','W','T','F','S','S'].map((day,i)=><span key={i}>{day}</span>)}
+        {days.map((day,i)=>day?<button type="button" key={day} disabled={day<min} title={day} aria-label={day} aria-pressed={day===selected} onClick={()=>setSelected(day)}>{Number(day.slice(8))}</button>:<span key={'blank-'+i}/>)}
+      </div>
+      <div className="ft-picker-actions">
+        <button type="button" disabled={today<min} onClick={()=>showDate(today)}>Today</button>
+        <button type="button" onClick={()=>onOpen(false)}>Cancel</button>
+        <button type="button" className="blue" disabled={!validYear||!selected.startsWith(viewMonth)||selected<min} onClick={()=>{onChange(selected);onOpen(false);}}>OK</button>
+      </div>
+    </div>}
+  </div>;
+}
+
+function MasterSelect({label,value,options,onChange,canAdd,onAdd,maxLength,disabled=false}) {
+  const [adding,setAdding]=useState(false);
+  const [name,setName]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const addValue='__ft_add_new__';
+  async function save() {
+    setBusy(true);setError('');
+    try {await onAdd(name.trim());setAdding(false);setName('');}
+    catch(e){setError(e.message);}
+    finally{setBusy(false);}
+  }
+  return <div className="ft-master-select">
+    <label>{label}<select required disabled={disabled||busy} value={adding?addValue:value||''} onChange={event=>{
+      if(event.target.value===addValue){setAdding(true);onChange('');}
+      else{setAdding(false);setError('');onChange(event.target.value);}
+    }}><option value="">Select {label.toLowerCase()}</option>
+      {options.map(item=><option key={item} value={item}>{item}</option>)}
+      {canAdd && <option value={addValue}>+ Add new {label.toLowerCase()}</option>}
+    </select></label>
+    {adding && <div className="ft-inline-master">
+      <input aria-label={'New '+label.toLowerCase()} placeholder={'Enter '+label.toLowerCase()} value={name} maxLength={maxLength} disabled={busy||disabled} onChange={e=>setName(e.target.value)}
+        onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(!busy&&!disabled&&name.trim())save();}}}/>
+      <button type="button" disabled={busy||disabled||!name.trim()} onClick={save}>{busy?'Adding…':'Add'}</button>
+      <button type="button" disabled={busy} onClick={()=>{setAdding(false);setName('');setError('');}}>Cancel</button>
+      {error && <small role="alert" className="error">{error}</small>}
+    </div>}
+  </div>;
+}
+
+function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,updateMasters,removed}) {
   const travel = tracker==='travel';
   const [draft,setDraft] = useState(initial);
   const [editing,setEditing] = useState(!initial.serial);
@@ -72,6 +265,9 @@ function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,manage
   const [preview,setPreview] = useState('');
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
+  const [openDate,setOpenDate]=useState('');
+  const canAddMaster=demo||!['ASM','BRAND_MANAGER'].includes(user.role);
+  const duration=displayMonthCount(draft.start,draft.end);
   const dialog = useRef(null);
   useEffect(()=>{const el=dialog.current; el.showModal(); return ()=>el.close();},[]);
   useEffect(()=>{
@@ -88,6 +284,21 @@ function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,manage
     return ()=>{ controller.abort(); if(url) URL.revokeObjectURL(url); };
   },[initial,tracker,demo,file,draft.removePhoto]);
   function change(key,value) {setDraft(old=>({...old,[key]:value}));}
+  function changeCity(city) {change('city',city);}
+  async function addBrand(name) {
+    const match=masters.brands.find(item=>item.toLowerCase()===name.toLowerCase());
+    if(match){change('brand',match);return;}
+    const next=demo?{...masters,brands:[...masters.brands,name]}:
+      await request(endpoint('visibility')+'/masters','POST',{type:'brand',name});
+    updateMasters(next);
+    change('brand',name);
+  }
+  const nameOptions=people.map(person=>({person,label:people.filter(item=>item.name.toLowerCase()===person.name.toLowerCase()).length>1?person.name+' ('+person.login+')':person.name}));
+  const nameValue=nameOptions.find(item=>item.person.id===draft.asmId)?.label||draft.asmName||'';
+  function changeName(value) {
+    const match=nameOptions.find(item=>item.label.toLowerCase()===value.toLowerCase());
+    setDraft(old=>({...old,asmId:match?.person.id||null,asmName:match?.person.name||value}));
+  }
   async function deleteActivity() {
     if (!window.confirm('Delete '+(travel?'trip':'display')+' #'+pad(initial.serial)+' for '+initial.asmName+' in '+initial.city+'? This removes the entire activity from all dates and dashboards.')) return;
     setBusy(true);setError('');
@@ -105,9 +316,10 @@ function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,manage
     event.preventDefault();
     setBusy(true);setError('');
     try {
-      const row = Object.fromEntries(Object.entries(draft).filter(([key])=>!['image','hasPhoto'].includes(key))
+      const row = Object.fromEntries(Object.entries(draft).filter(([key])=>!['image','hasPhoto','location'].includes(key))
         .map(([key,v])=>[key,typeof v==='string'?v.trim():v]));
       const required = ['city',...(row.asmId?[]:['asmName']),...(travel?['purpose']:['brand','store','displayType'])];
+      if (user.role==='BRAND_MANAGER' && !row.asmId) throw new Error('Select a registered name from the suggestions.');
       if (required.some(key=>!row[key]) || row.end<row.start) throw new Error('Complete the required fields and check the dates.');
       if (demo) {
         if (file) row.image=await new Promise((resolve,reject)=>{
@@ -122,7 +334,7 @@ function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,manage
         samples.set(key,[...records.filter(item=>item.serial!==row.serial),row]);
       } else {
         const body=new FormData();
-        body.append('activity',new Blob([JSON.stringify(row)],{type:'application/json'}));
+        body.append('activity',new Blob([JSON.stringify({...row,createOutlet:!travel})],{type:'application/json'}));
         if(file) body.append('photo',file);
         const result=await request(endpoint(tracker),'POST',body);
         row.serial=result.serial;
@@ -130,45 +342,31 @@ function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,manage
       saved(row);
     } catch(e) { setError(e.message);setBusy(false); }
   }
-  const details = [['ASM',draft.asmName],['City',draft.city],['From',draft.start],['To',draft.end],
-    ...(travel?[['Purpose',draft.purpose]]:[['Brand',draft.brand],['Store',draft.store],['Visibility',draft.displayType]])];
+  const details = [['Name',draft.asmName],['City',draft.city],
+    ...(travel?[['From',draft.start],['To',draft.end],['Purpose',draft.purpose]]:[['Period',dates(draft)],['Brand',draft.brand],['Outlet',draft.store],['Visibility',draft.displayType]])];
   return <dialog ref={dialog} className="ft-dialog" aria-labelledby="ft-title" onCancel={event=>{event.preventDefault();if(!busy)close();}}>
     <header><h2 id="ft-title">{initial.serial?(editing?'Edit ':'')+titles[tracker]+' #'+pad(initial.serial):travel?'Add trip':'Add display'}</h2>
       <button type="button" aria-label="Close" disabled={busy} onClick={close}><X/></button></header>
     <form onSubmit={submit}>
       {editing?<fieldset disabled={busy} className="ft-form">
-        {user.role!=='ASM' && people.length>0 && <label className="wide">Assign ASM account
-          <select value={draft.asmId||''} onChange={event=>{
-            const person=people.find(p=>p.id===event.target.value);
-            setDraft({...draft,asmId:person?.id||null,asmName:person?.name||''});
-          }}><option value="">Enter a name manually (admin only)</option>
-          {people.map(p=><option key={p.id} value={p.id}>{p.name} ({p.login})</option>)}</select></label>}
-        {draft.asmId?<label>ASM<input value={draft.asmName} readOnly/></label>:field('asmName','ASM name',160,distinct(rows,'asmName'))}
-        {travel || demo ? field('city','City',120,distinct(rows,'city')) :
-          <label>City<select value={draft.city||''} onChange={e=>setDraft({...draft,city:e.target.value,store:''})}>
-            <option value="">All cities</option>
-            {distinct(masters.stores,'city').map(city=><option key={city}>{city}</option>)}
-          </select></label>}
-        {['start','end'].map((key,i)=><label key={key}>{i?'To':'From'}<input type="date" required min={i?draft.start:'1900-01-01'}
-          max="9999-12-31" value={draft[key]} onChange={event=>change(key,event.target.value)}/></label>)}
+        {!travel && <label className="wide">Outlet name<input required maxLength={160} placeholder="Enter outlet name" value={draft.store||''} onChange={event=>change('store',event.target.value)}/></label>}
+        <label className="wide">Name<input required maxLength={200} value={nameValue} readOnly={user.role==='ASM'} list="ft-person-names" autoComplete="off"
+          placeholder="Enter name" onChange={event=>changeName(event.target.value)}/>
+          <datalist id="ft-person-names">{[...new Set([...nameOptions.map(item=>item.label),...distinct(rows,'asmName')])].map(name=><option key={name} value={name}/>)}</datalist>
+        </label>
+        <IndiaCitySelect value={draft.city} existing={distinct(travel?rows:masters.stores,'city')} onChange={changeCity}/>
+        {travel?['start','end'].map((key,i)=><TripDatePicker key={key} label={i?'To':'From'} value={draft[key]} min={i?draft.start:'1900-01-01'}
+          open={openDate===key} onOpen={open=>setOpenDate(open?key:'')} onChange={date=>setDraft(old=>({...old,[key]:date,...(key==='start'&&date>old.end?{end:date}:{})}))}/>):<>
+          <MonthPicker value={draft.start.slice(0,7)} onChange={value=>setDraft(old=>({...old,...displayPeriod(value,duration)}))}/>
+          <label>Duration<select value={duration} onChange={event=>setDraft(old=>({...old,...displayPeriod(old.start.slice(0,7),Number(event.target.value))}))}>
+            {[...new Set([...Array.from({length:36},(_,i)=>i+1),duration])].sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n} {n===1?'month':'months'}</option>)}
+          </select></label>
+          <small className="wide">Period: {dates(draft)}</small>
+        </>}
         {travel?<label className="wide">Purpose of visit<textarea required maxLength={500} value={draft.purpose||''}
           onChange={event=>change('purpose',event.target.value)}/></label>:<>
-          {demo ? <>{field('brand','Brand',120,distinct(rows,'brand'))}{field('store','Store name',160,distinct(rows,'store'))}</> : <>
-            <label>Brand<select required value={draft.brand||''} onChange={e=>change('brand',e.target.value)}>
-              <option value="">Select brand</option>
-              {masters.brands.map(name=><option key={name}>{name}</option>)}
-            </select></label>
-            <label>Store name<select required value={draft.store?JSON.stringify([draft.store,draft.city]):''}
-              onChange={e=>{const [store,city]=e.target.value?JSON.parse(e.target.value):['',draft.city];setDraft({...draft,store,city});}}>
-              <option value="">Select store</option>
-              {masters.stores.filter(s=>!draft.city||s.city===draft.city).map(s=>{
-                const key=JSON.stringify([s.name,s.city]);
-                return <option key={key} value={key}>{s.name} · {s.city}</option>;
-              })}
-            </select></label>
-            {user.role!=='ASM'?<button className="wide" type="button" onClick={manage}>Manage brands &amp; stores</button>:
-              (!masters.brands.length||!masters.stores.length) && <small className="wide">Ask an admin to add brands and stores first.</small>}
-          </>}
+          <MasterSelect label="Brand" value={draft.brand} options={masters.brands} canAdd={canAddMaster} maxLength={120}
+            onChange={value=>change('brand',value)} onAdd={addBrand}/>
           {field('displayType','Visibility type',80,['Gondola','Window','One-way','FSU'])}</>}
         <label>Status<select value={draft.status} onChange={event=>change('status',event.target.value)}>
           {statuses[tracker].map(s=><option key={s}>{s}</option>)}</select></label>
@@ -183,7 +381,7 @@ function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,manage
         {initial.hasPhoto && !file && <label className="wide"><span><input type="checkbox" checked={!!draft.removePhoto}
           onChange={event=>change('removePhoto',event.target.checked)}/> Remove saved photo</span></label>}
       </fieldset>:<><Status value={draft.status}/><dl>{details.map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl></>}
-      {preview && <img alt={'Display at '+(draft.store||'store')} src={preview}/>}
+      {preview && <figure className="ft-display-evidence"><img alt={'Display at '+(draft.store||'outlet')} src={preview}/><figcaption>{draft.store}</figcaption></figure>}
       {error && <p role="alert" className="error">{error}</p>}
       <footer>{!editing && !demo && user.role==='SUPER_ADMIN' &&
         <button disabled={busy} className="red ft-delete" type="button" onClick={deleteActivity}>Delete {travel?'trip':'display'}</button>}
@@ -201,7 +399,6 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
   const setYear = demo ? setLocalYear : onYearChange ?? setLocalYear;
   const [sheet,setSheet]=useState(false);
   const [month,setMonth]=useState(0);
-  const [managing,setManaging]=useState(false);
   const [filters,setFilters]=useState({});
   const [entry,setEntry]=useState(null);
   const [result,setResult]=useState(null);
@@ -214,7 +411,9 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
       const scope=tracker+'/'+user.id;
       if(!samples.has(scope)) samples.set(scope,examples(tracker,yearNow()));
       const rows=samples.get(scope).filter(r=>r.start<=year+'-12-31' && r.end>=year+'-01-01').sort(byDate);
-      setResult({key,rows,people:[]});return;
+      const records=samples.get(scope);
+      const masters={brands:distinct(records,'brand'),stores:[...new Map(records.filter(row=>row.store).map(row=>[JSON.stringify([row.store,row.city]),{name:row.store,city:row.city}])).values()]};
+      setResult({key,rows,people:[],masters});return;
     }
     const controller=new AbortController();
     request(endpoint(tracker)+'?year='+year,'GET',undefined,true,{signal:controller.signal})
@@ -225,8 +424,7 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
   const data=result?.key===key?result:null;
   const rows=data?.rows||[];
   const managers=new Map(rows.map(row=>[asmKey(row),row]));
-  const visible=monthRows(filterRows(rows,filters),year,month);
-  const manage=()=>setManaging(true);
+  const visible=useMemo(()=>monthRows(filterRows(rows,filters),year,month),[rows,filters,year,month]);
   const removed=serial=>{
     setEntry(null);setFilters({});setMessage('Deleted #'+pad(serial));refresh(n=>n+1);
   };
@@ -237,12 +435,12 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
     setMonth(next<1?12:next>12?1:next);
     setMessage('');
   };
-  const add=()=>{
+  const add=(targetMonth=month)=>{
     const today=businessDateKey();
-    const date=year===yearNow() && (!month||Number(today.slice(5,7))===month)?today:year+'-'+pad(month||1)+'-01';
+    const date=year===yearNow() && (!targetMonth||Number(today.slice(5,7))===targetMonth)?today:year+'-'+pad(targetMonth||1)+'-01';
     const manager=managers.get(filters.asm);
     const {brand,city}=filters;
-    setEntry({start:date,end:date,status:'Planned',brand,city,asmId:manager?.asmId,asmName:manager?.asmName,
+    setEntry({...(travel?{start:date,end:date}:displayPeriod(date.slice(0,7),1)),status:'Planned',brand,city,asmId:manager?.asmId,asmName:manager?.asmName,
       ...(user.role==='ASM'?{asmId:user.id,asmName:user.name}:{})});
   };
   const saved=row=>{
@@ -258,7 +456,7 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
       <div className="ft-toggle"><button aria-pressed={!sheet&&!month} onClick={()=>{setSheet(false);setMonth(0);}}><CalendarDays/>Year</button>
         <button aria-pressed={!sheet&&!!month} onClick={()=>{setSheet(false);setMonth(month||Number(businessDateKey().slice(5,7)));}}>Month</button>
         <button aria-pressed={sheet} onClick={()=>setSheet(true)}><List/>Master sheet</button></div>
-      <button className="blue" disabled={!data || !!data.error} onClick={add}><Plus/>{travel?'Add trip':'Add display'}</button>
+      <button className="blue" disabled={!data || !!data.error} onClick={()=>add()}><Plus/>{travel?'Add trip':'Add display'}</button>
     </div>
     <div className="ft-tools">
       {(month>0||sheet) && <div className="ft-years">
@@ -277,18 +475,16 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
           }):distinct(rows,field).map(v=><option key={v}>{v}</option>)}</select></label>)}
       <button onClick={()=>setFilters({})}>Show all</button>
       <button title="Refresh" aria-label="Refresh" onClick={()=>{refresh(n=>n+1);setMessage('');}}><RefreshCw/></button>
-      {!travel && !demo && user.role!=='ASM' && <button disabled={!data?.masters} onClick={manage}>Brands &amp; stores</button>}
-      {!previewOnly && user.role!=='ASM' && <button className="ft-demo" onClick={()=>{setDemo(!demo);setLocalYear(yearNow());setFilters({});setMessage('');}}>{demo?'Return to live data':'Try sample data'}</button>}
+      {!previewOnly && !['ASM','BRAND_MANAGER'].includes(user.role) && <button className="ft-demo" onClick={()=>{setDemo(!demo);setLocalYear(yearNow());setFilters({});setMessage('');}}>{demo?'Return to live data':'Try sample data'}</button>}
       <span className="ft-count" role="status">{message && message+' · '}{visible.length} {visible.length===1?'activity':'activities'}</span>
     </div>
     <div className="ft-legend">{statuses[tracker].map(status=><Status key={status} value={status}/>)}
       {demo && <strong>Sample data · Edits reset on reload</strong>}</div>
     {!data?<p>Loading activities…</p>:data.error?<p role="alert" className="error">{data.error}</p>:<>
       {!visible.length && <p className="ft-empty">{rows.length?'No activities match this period and filters.':'No activities for '+year+'. Add the first one to get started.'}</p>}
-      {sheet?<Sheet travel={travel} rows={visible} open={setEntry}/>:<Calendar year={year} month={month} travel={travel} rows={visible} open={setEntry}/>}
+      {sheet?<Sheet travel={travel} rows={visible} open={setEntry}/>:<Calendar year={year} month={month} travel={travel} rows={visible} open={setEntry} demo={demo} add={add}/>}
     </>}
     {entry && <Entry tracker={tracker} initial={entry} people={data?.people||[]} user={user} rows={rows} demo={demo} close={()=>setEntry(null)} saved={saved}
-      masters={data?.masters} manage={manage} removed={removed}/>}
-    {managing && <FieldMasters masters={data.masters} user={user} update={masters=>setResult(r=>({...r,masters}))} close={()=>setManaging(false)}/>}
+      masters={data?.masters} updateMasters={masters=>setResult(r=>({...r,masters}))} removed={removed}/>}
   </section>;
 }

@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { KeyRound, Pencil, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { repository, request } from '../core/api.js';
 
-const roleNames = { PROMOTER: 'Promoter', SUPER_ADMIN: 'Super admin', ADMIN: 'Admin', PROMOTER_MANAGER: 'Promoter manager', INVENTORY_MANAGER: 'Inventory manager', FINANCE: 'Finance', ASM: 'Area sales manager (ASM)', STORE_MANAGER: 'Store manager' };
-const assignableRoles = ['PROMOTER_MANAGER', 'INVENTORY_MANAGER', 'FINANCE', 'ASM', 'STORE_MANAGER'];
+const roleNames = { PROMOTER: 'Promoter', SUPER_ADMIN: 'Super admin', ADMIN: 'Admin', PROMOTER_MANAGER: 'Promoter manager', INVENTORY_MANAGER: 'Inventory manager', FINANCE: 'Finance', HO: 'HO', BRAND_MANAGER: 'Brand Manager', ASM: 'Area Sales Manager' };
+const assignableRoles = ['PROMOTER_MANAGER', 'INVENTORY_MANAGER', 'FINANCE'];
 
-const mobileRoles = ['ASM', 'STORE_MANAGER'];
+const fieldRoles = ['HO', 'BRAND_MANAGER', 'ASM'];
 
 export default function AdminsPage({ mobile = false, fieldOnly = false }) {
   const repo = useMemo(() => repository('admins'), []);
@@ -15,7 +15,7 @@ export default function AdminsPage({ mobile = false, fieldOnly = false }) {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [reset, setReset] = useState(null);
-  const roles = mobile ? mobileRoles : assignableRoles;
+  const roles = fieldOnly ? fieldRoles : assignableRoles;
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
@@ -23,22 +23,22 @@ export default function AdminsPage({ mobile = false, fieldOnly = false }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    try { setAdmins(mobile ? await request('/admin/admins/mobile-users') : await repo.list()); }
+    try { setAdmins(mobile ? await request(fieldOnly ? '/admin/admins/field-users' : '/admin/admins/mobile-users') : await repo.list()); }
     catch (failure) { setError(failure.message); }
     finally { setLoading(false); }
-  }, [repo, mobile]);
+  }, [repo, mobile, fieldOnly]);
   useEffect(() => { void load(); }, [load]);
   const visible = admins.filter(admin =>
-    (!fieldOnly || mobileRoles.includes(admin.role)) &&
+    (fieldOnly ? fieldRoles.includes(admin.role) : mobile ? admin.role === 'PROMOTER' : !fieldRoles.includes(admin.role)) &&
     (!roleFilter || admin.role === roleFilter) &&
     (admin.name + ' ' + admin.login).toLowerCase().includes(query.trim().toLowerCase()));
 
   const editing = Boolean(draft?.id);
-  const roleEditable = !editing || ['PROMOTER_MANAGER', 'INVENTORY_MANAGER'].includes(draft.role);
+  const roleEditable = !editing || [...assignableRoles.slice(0, 2), ...fieldRoles].includes(draft.role);
   const dialogTitle = editing ? 'Edit account' : 'Create account';
 
   function openEditor(admin) {
-    setDraft(admin ? { ...admin } : { login: '', name: '', password: '', role: mobile ? 'ASM' : 'PROMOTER_MANAGER' });
+    setDraft(admin ? { ...admin } : { login: '', name: '', password: '', role: fieldOnly ? 'HO' : 'PROMOTER_MANAGER' });
     setFormError('');
     setMessage('');
   }
@@ -77,14 +77,14 @@ export default function AdminsPage({ mobile = false, fieldOnly = false }) {
   function field(name, value) { setDraft(current => ({ ...current, [name]: value })); }
 
   return <>
-    <div className="pagehead"><h1>{mobile ? 'Users' : 'Admins'}</h1></div>
+    <div className="pagehead"><h1>{fieldOnly ? 'Field Ops Profiles' : mobile ? 'Users' : 'Admins'}</h1></div>
     <section className="panel table-panel">
       <div className="table-controls">
         <div className="toolbar">
-          <button className="green" onClick={() => openEditor()}><Plus />Create account</button>
+          {(!mobile || fieldOnly) && <button className="green" onClick={() => openEditor()}><Plus />Create account</button>}
           {mobile && !fieldOnly && <a className="plain" href="#promoters">Manage promoter profiles</a>}
           {mobile && <label>Role <select value={roleFilter} onChange={event => setRoleFilter(event.target.value)}>
-            <option value="">All roles</option>{(fieldOnly ? mobileRoles : ['PROMOTER', ...mobileRoles]).map(role => <option key={role} value={role}>{roleNames[role]}</option>)}
+            <option value="">All roles</option>{(fieldOnly ? fieldRoles : ['PROMOTER']).map(role => <option key={role} value={role}>{roleNames[role]}</option>)}
           </select></label>}
           <button className="plain" onClick={() => void load()} disabled={loading}><RefreshCw />Refresh</button>
           <div className="spacer" />
@@ -132,7 +132,7 @@ export default function AdminsPage({ mobile = false, fieldOnly = false }) {
             <label>Full name<input autoFocus required maxLength={160} autoComplete="name" value={draft.name} disabled={saving} onChange={event => field('name',event.target.value)} /></label>
             <label>Username<input required maxLength={120} pattern="[A-Za-z0-9][A-Za-z0-9._@\-]*" autoComplete="off" value={draft.login} disabled={saving} onChange={event => field('login',event.target.value)} /></label>
             <label>Role<select value={draft.role} disabled={saving || !roleEditable} onChange={event => field('role', event.target.value)}>
-              {(!editing ? roles : roleEditable ? assignableRoles.slice(0, 2) : [draft.role]).map(role => <option key={role} value={role}>{roleNames[role] ?? role}</option>)}
+              {(!editing ? roles : roleEditable ? (fieldOnly ? fieldRoles : assignableRoles.slice(0, 2)) : [draft.role]).map(role => <option key={role} value={role}>{roleNames[role] ?? role}</option>)}
             </select>{editing && roleEditable && <small>Changing the role signs this user out.</small>}</label>
             {!editing && <label>Initial password<input required type="password" minLength={12} maxLength={72} autoComplete="new-password" value={draft.password} disabled={saving} onChange={event => field('password',event.target.value)} /><small>At least 12 characters.</small></label>}
           </div>
