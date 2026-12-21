@@ -3,6 +3,16 @@ import test from 'node:test';
 import { saleDateKey, saleTimeKey } from '../src/core/businessTime.js';
 import { analyzePresence, analyzeSales, analyzeStock, analyzeStockHistory, dayDate, latestProductSaleDate, offsetDate, prepareDashboardSales, rangeLength, shareBreakdown } from '../src/features/dashboardAnalysis.js';
 
+test('stock lists show child products before parent products', () => {
+  const products = [
+    { id: 'parent', name: 'Assorted pack', status: 'Active', role: 'PARENT', locationStocks: [{ locationId: 'a', stock: 0 }] },
+    { id: 'child', name: 'Vanilla mini', status: 'Active', role: 'CHILD', minimumStock: 5, locationStocks: [{ locationId: 'a', stock: 2 }] },
+  ];
+  const stock = analyzeStock(products, 'a');
+  assert.deepEqual(stock.balances.map(row => row.productId), ['child', 'parent']);
+  assert.deepEqual(stock.rows.map(row => row.productId), ['child', 'parent']);
+});
+
 test('stock watch distinguishes missing balances, zero and the minimum at each cutoff', () => {
   const products = [{ id: 'p', name: 'Pack', status: 'Active', minimumStock: 5, locationStocks: [
     { locationId: 'a', stock: 0, recorded: false }, { locationId: 'b', stock: 0, recorded: true },
@@ -128,6 +138,27 @@ test('earlier product sales are available for navigation but excluded from empty
   assert.equal(stats.variants[0].lastSold, stats.products[0].lastSold);
 });
 
+test('multi-unit rate ranks recorded order quantities and excludes missing quantities', () => {
+  const single = pack('box', 12);
+  const multi = { ...single, quantity: 3 };
+  const rows = [
+    sale('single', '2026-12-17T04:00:00Z', [single]),
+    sale('bundle', '2026-12-17T05:00:00Z', [multi]),
+    sale('missing', '2026-12-18T04:00:00Z', []),
+    sale('prior', '2026-12-16T04:00:00Z', [single]),
+    { ...sale('review', '2026-12-18T04:00:00Z', [multi]), status: 'REQUIRES_REVIEW' },
+    { ...sale('other', '2026-12-17T04:00:00Z', [single]), promoterId: 'q', locationId: 'other' },
+  ];
+  const stats = analyzeSales(prepareDashboardSales(rows), { ...period, ...maps, kiosk: 'k' });
+  assert.deepEqual([stats.current.orders, stats.current.units, stats.current.quantifiedOrders,
+    stats.current.multiUnitOrders, stats.current.multiUnitRate], [3, 4, 2, 1, 0.5]);
+  assert.equal(stats.prior.multiUnitRate, 0);
+  assert.equal(stats.promoters[0].multiUnitRate, 0.5);
+  assert.equal(stats.kiosks[0].multiUnitRate, 0.5);
+  const missing = analyzeSales(prepareDashboardSales([rows[2]]), { ...period, ...maps });
+  assert.equal(missing.current.multiUnitRate, null);
+});
+
 test('attendance aggregates only selected shift dates and distinguishes work from verified time', () => {
   const shift = { date: '2026-12-17', promoterId: 'p', promoter: 'Priya', locationId: 'k', workMinutes: 120,
     recordedMinutes: 60, expectedMinutes: 90, shiftEnded: true };
@@ -136,9 +167,24 @@ test('attendance aggregates only selected shift dates and distinguishes work fro
   assert.deepEqual([stats.work, stats.verified, stats.recorded, stats.belowTarget], [240, 150, 1, 1]);
   assert.deepEqual(stats.buckets.map(bucket => bucket.verified), [60, 90]);
   assert.deepEqual(stats.promoters, [{
-    id: 'p', name: 'Priya', detail: undefined, work: 240, verified: 150, activeShifts: 2, endedShifts: 2, belowTarget: 1,
+    id: 'p', name: 'Priya', detail: undefined, work: 240, verified: 150, kioskInSeconds: 0, kioskOutSeconds: 0,
+    activeShifts: 2, endedShifts: 2, belowTarget: 1,
   }]);
   assert.equal(stats.endedShifts, 2);
+});
+
+test('kiosk time aggregates by promoter and respects kiosk and period filters', () => {
+  const shift = { date: '2026-12-17', locationId: 'k', promoterId: 'p', promoter: 'Priya',
+    kioskInSeconds: 1400, kioskOutSeconds: 320 };
+  const rows = [shift, { ...shift, date: '2026-12-18', kioskOutSeconds: 0 },
+    { ...shift, promoterId: 'q', promoter: 'Asha', kioskInSeconds: 0, kioskOutSeconds: 200 },
+    { ...shift, locationId: 'other' }, { ...shift, date: '2026-12-16' }];
+  const stats = analyzePresence(rows, { ...period, kiosk: 'k' });
+  assert.deepEqual(stats.promoters.map(row => [row.id, row.kioskInSeconds, row.kioskOutSeconds]),
+    [['p', 2800, 320], ['q', 0, 200]]);
+  assert.deepEqual([stats.kioskInSeconds, stats.kioskOutSeconds], [2800, 520]);
+  const person = analyzePresence(rows, { ...period, kiosk: 'k', promoterId: 'q' });
+  assert.deepEqual([person.kioskInSeconds, person.kioskOutSeconds], [0, 200]);
 });
 
 test('promoter pie totals reconcile with work and verified minutes across promoters', () => {

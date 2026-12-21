@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useRef, useState } from 'react';
 import { Check, Pencil, Plus, Save, Search, X } from 'lucide-react';
 import { notificationSettings, request, updateProductMinimums } from '../core/api.js';
+import { childProductsFirst } from './productPricing.js';
 import './settings.css';
 
 const scopes = [
@@ -276,7 +277,8 @@ function MinimumStockSettings() {
   useEffect(() => {
     const controller = new AbortController();
     setError('');
-    request('/admin/products', 'GET', undefined, true, { signal: controller.signal }).then(setProducts)
+    request('/admin/products', 'GET', undefined, true, { signal: controller.signal })
+      .then(rows => setProducts([...rows].sort(childProductsFirst)))
       .catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
   }, [reload]);

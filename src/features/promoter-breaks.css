@@ -1,0 +1,26 @@
+.promoter-break-views,
+.promoter-break-fields,
+.promoter-break-fields form,
+.promoter-break-duration,
+.promoter-break-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.promoter-break-views { margin-bottom: 16px; }
+.promoter-break-panel { padding: 18px; }
+.promoter-break-panel fieldset { border: 0; margin: 0; padding: 0; }
+.promoter-break-panel label { display: grid; gap: 4px; }
+.promoter-break-duration input { width: 88px; }
+.promoter-break-panel label:has(input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
+.promoter-break-row {
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+.promoter-break-row > strong { align-self: center; min-width: 180px; }

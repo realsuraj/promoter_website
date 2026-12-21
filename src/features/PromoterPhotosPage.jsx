@@ -4,7 +4,7 @@ import { readPromoterPhoto, request } from '../core/api.js';
 import './promoter-photos.css';
 
 const photoType = photo => ({
-  ISSUE:'Issue report', PROFILE: 'Profile photo', WORK: 'Work photo', PUNCH_IN: 'Punch-in photo',
+  ISSUE:'Issue report', PROFILE: 'Profile photo', WORK: 'Work photo', PUNCH_IN: 'Attendance photo',
 })[photo.kind];
 const photoTime = (value, zone) => new Intl.DateTimeFormat('en-IN', {
   dateStyle:'medium', timeStyle:'short', timeZone:zone || 'Asia/Kolkata',
@@ -112,27 +112,29 @@ export default function PromoterPhotosPage() {
     <div className="photo-toolbar">
       <label>Photo type <select value={kind} onChange={event => setKind(event.target.value)}>
         <option value="">All photos</option><option value="WORK">Work photos</option><option value="PROFILE">Profile photos</option>
-        <option value="ISSUE">Issue reports</option><option value="PUNCH_IN">Punch-in photos</option>
+        <option value="ISSUE">Issue reports</option><option value="PUNCH_IN">Attendance photos</option>
       </select></label>
       <button className="plain" type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}><RefreshCw />Refresh</button>
     </div>
-    {error && <p role="alert" className="error">{error}</p>}
-    {!photos.length && <p className="photo-empty" role="status">{loading ? 'Loading photos…' : error ? '' : 'No photos uploaded yet.'}</p>}
-    <div className="photo-grid">
-      {photos.map(photo => <article className="panel photo-card" key={photo.id}>
-        <button className="photo-preview" type="button" onClick={() => setSelected(photo)}
-          aria-label={`View ${photoType(photo).toLowerCase()} by ${photo.promoterName}`}><PhotoImage photo={photo} thumbnail /></button>
-        <div className="photo-card-body">
-          <h2>{photo.promoterName}</h2>
-          <p>{photo.employeeCode} · {photo.locationName || 'Unassigned'}</p>
-          <p>{photoType(photo)} · {photoTime(photo.capturedAt || photo.uploadedAt, photo.timezone)}</p>
-          <PhotoLocation photo={photo} />
-        </div>
-      </article>)}
-    </div>
-    {next && <button type="button" className="plain photo-more" disabled={loading} onClick={() => void load(kind,next)}>
-      {loading ? 'Loading photos…' : 'Load more'}
-    </button>}
+    <section className="photo-gallery" aria-label="Photo gallery" tabIndex={0}>
+      {error && <p role="alert" className="error">{error}</p>}
+      {!photos.length && <p className="photo-empty" role="status">{loading ? 'Loading photos…' : error ? '' : 'No photos uploaded yet.'}</p>}
+      <div className="photo-grid">
+        {photos.map(photo => <article className="panel photo-card" key={photo.id}>
+          <button className="photo-preview" type="button" onClick={() => setSelected(photo)}
+            aria-label={`View ${photoType(photo).toLowerCase()} by ${photo.promoterName}`}><PhotoImage photo={photo} thumbnail /></button>
+          <div className="photo-card-body">
+            <h2>{photo.promoterName}</h2>
+            <p>{photo.employeeCode} · {photo.locationName || 'Unassigned'}</p>
+            <p>{photoType(photo)} · {photoTime(photo.capturedAt || photo.uploadedAt, photo.timezone)}</p>
+            <PhotoLocation photo={photo} />
+          </div>
+        </article>)}
+      </div>
+      {next && <button type="button" className="plain photo-more" disabled={loading} onClick={() => void load(kind,next)}>
+        {loading ? 'Loading photos…' : 'Load more'}
+      </button>}
+    </section>
     {selected && <PhotoDetails photo={selected} onClose={() => setSelected(null)} />}
   </>;
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw, Save, X } from 'lucide-react';
 import { backOfficeInventory, repository, request, recordProductPhysicalCount, updateProductLocationStocks, updateProductMinimumStock } from '../core/api.js';
-import { isProductAvailableAt, MAX_UNITS_PER_BOX } from './productPricing.js';
+import { childProductsFirst, isProductAvailableAt, MAX_UNITS_PER_BOX } from './productPricing.js';
 
 const MAX_STOCK = 2147483647;
 const productsRepo = repository('products');
@@ -89,7 +89,7 @@ export default function InventoryPage({ view }) {
     ]);
     if (catalog.status === 'fulfilled') {
       const [productRows, locationRows] = catalog.value;
-      setProducts(productRows);
+      setProducts([...productRows].sort(childProductsFirst));
       setLocations(locationRows);
       setLoadError('');
     } else setLoadError(catalog.reason.message);

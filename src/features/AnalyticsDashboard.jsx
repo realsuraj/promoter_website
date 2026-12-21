@@ -7,12 +7,14 @@ import { repository, request } from '../core/api.js';
 import { BUSINESS_ZONE } from '../core/businessTime.js';
 import { analyzePresence, analyzeSales, analyzeStock, dayDate, latestProductSaleDate, MAX_REPORT_DAYS, offsetDate, prepareDashboardSales, rangeLength, todayKey, UNASSIGNED } from './dashboardAnalysis.js';
 import { PromoterActivity, ShareChart, StockTimeline } from './DashboardCharts.jsx';
+import KioskPresenceCharts from './KioskPresenceCharts.jsx';
 import './analytics-dashboard.css';
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const compactInr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat('en-IN');
 const percent = new Intl.NumberFormat('en-IN', { style: 'percent', maximumFractionDigits: 1 });
+const rate = value => value == null ? '—' : percent.format(value);
 const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'UTC' });
 const shortDate = new Intl.DateTimeFormat('en-IN', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const refreshDate = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: BUSINESS_ZONE });
@@ -25,7 +27,11 @@ const metrics = [
   { key: 'orders', label: 'Confirmed orders', short: 'Orders', format: count, icon: ShoppingBag, tint: 'sky' },
   { key: 'units', label: 'Units sold', short: 'Units sold', format: count, icon: Boxes, tint: 'lilac' },
   { key: 'average', label: 'Average order value', short: 'Average order value', format: money, icon: Wallet, tint: 'gold' },
+  { key: 'multiUnitRate', label: 'Multi-unit order rate', short: 'Multi-unit order rate', format: rate, icon: Boxes, tint: 'lilac' },
 ];
+const headlineMetrics = ['revenue', 'orders', 'locations', 'average'].map(key => key === 'locations'
+  ? { key, label: 'Total locations', format: count, icon: MapPin, tint: 'lilac' }
+  : metrics.find(metric => metric.key === key));
 
 function Change({ value, prior, empty = 'No prior orders' }) {
   if (value == null || prior == null) return <span className="dashboard-neutral">{value == null ? '—' : empty}</span>;
@@ -171,19 +177,27 @@ const changeColumn = { label: 'Revenue change', numeric: true, render: row => <C
 function SalesBreakdown({ title, entity, rows, onSelect, link }) {
   const [metric, setMetric] = useState('revenue');
   const ranking = metrics.find(item => item.key === metric);
-  const ranked = [...rows]
-    .sort((a, b) => b[metric] - a[metric] || b.prior[metric] - a.prior[metric]);
-  const max = Math.max(1, ranked[0]?.[metric] || 0);
+  const ranked = [...rows].sort((a, b) =>
+    (b[metric] ?? -Infinity) - (a[metric] ?? -Infinity)
+    || (metric === 'multiUnitRate' ? b.quantifiedOrders - a.quantifiedOrders : 0)
+    || (b.prior[metric] ?? -Infinity) - (a.prior[metric] ?? -Infinity)
+    || a.name.localeCompare(b.name));
+  const max = ranked[0]?.[metric] || 1;
   const rankingColumn = column => ({ ...column, render: row => <span className="dashboard-rank-value">
     <span aria-hidden="true" style={{ width: Math.max(0, row[metric]) / max * 100 + '%' }} />
     <strong>{ranking.format(row[metric])}</strong>
   </span> });
   const columns = [orderColumn, unitColumn, revenueColumn].map(column =>
     column.label === ({ revenue: 'Revenue', orders: 'Orders', units: 'Units' })[metric] ? rankingColumn(column) : column);
+  if (metric === 'average') columns.push(rankingColumn({ label: 'Avg. order value', numeric: true }));
+  if (metric === 'multiUnitRate') columns.push(
+    { label: '2+ unit orders', numeric: true, render: row => `${count(row.multiUnitOrders)} / ${count(row.quantifiedOrders)}` },
+    rankingColumn({ label: 'Multi-unit rate', numeric: true }),
+  );
   return <DashboardPanel title={title} link={link} linkLabel={entity === 'Kiosk' ? 'Locations' : 'Promoters'} className="dashboard-ranking">
     <div className="dashboard-filter-fields dashboard-chart-tools">
       <label>Rank by<select aria-label={title + ' ranking'} value={metric} onChange={event => setMetric(event.target.value)}>
-        {metrics.slice(0, 3).map(item => <option key={item.key} value={item.key}>{item.short}</option>)}
+        {metrics.map(item => <option key={item.key} value={item.key}>{item.short}</option>)}
       </select></label>
     </div>
     <DashboardTable label={title} rows={ranked} empty="No confirmed sales in the displayed periods."
@@ -254,12 +268,13 @@ function ProductPerformance({ stats, latest, onViewDate, mode, onMode }) {
     {latest && <button className="plain" type="button" onClick={() => onViewDate(latest, latest)}>View sales on {date(latest)}</button>}
     <DashboardTable key={mode} label="Product performance" rows={rows} empty="No product lines match this selection." columns={[
       { label: variants ? 'Child variant' : 'Product', render: row => <>
-        {nameCell(row)}
-        <small>Last sold {date(dayDate(row.lastSold))} (IST)</small>
-        {variants ? <small>In {row.parents.join(', ')}</small> : Boolean(row.children.length) && <details className="dashboard-pack">
+        {!variants && Boolean(row.children.length) && <details className="dashboard-pack">
           <summary>{count(row.children.length)} child {row.children.length === 1 ? 'variant' : 'variants'}</summary>
           <ul>{row.children.map(child => <li key={child.id}>{child.name}{child.detail && ` · ${child.detail}`} · {count(child.units)} pieces · {count(child.orders)} orders</li>)}</ul>
         </details>}
+        {nameCell(row)}
+        <small>Last sold {date(dayDate(row.lastSold))} (IST)</small>
+        {variants && <small>In {row.parents.join(', ')}</small>}
       </> },
       { ...unitColumn, label: variants ? 'Pieces' : 'Units' }, orderColumn, ...(!variants ? [revenueColumn] : []),
     ]} />
@@ -455,6 +470,9 @@ export default function AnalyticsDashboard({ revision }) {
   const selectRange = (from, to) => setPeriod({ from, to, preset: null });
   const setOption = (key, value) => setPreferences(current => ({ ...current, [key]: value }));
   const salesEmpty = !valid ? 'Select a valid reporting period.' : loading ? 'Loading sales…' : 'Sales data is unavailable.';
+  const locationsStatus = data.locations ? 'Registered locations' : loading ? 'Loading locations…' : 'Location data is unavailable.';
+  const attendanceEmpty = !valid ? 'Select a valid reporting period.' : attendance?.error
+    ? 'Attendance is unavailable. Use Refresh to try again.' : 'Loading attendance…';
   const salesWidget = (title, content) => stats ? content : <DashboardPanel title={title}><Empty>{salesEmpty}</Empty></DashboardPanel>;
   function inspectStock(row) {
     setStockFocus(current => ({ id: row.id, visit: (current?.visit || 0) + 1 }));
@@ -472,8 +490,10 @@ export default function AnalyticsDashboard({ revision }) {
       {presence ? <PromoterActivity presence={presence} scope={scope} metric={preferences.workMetric}
         view={preferences.promoterView} onView={value => setOption('promoterView', value)}
         onMetric={value => setOption('workMetric', value)} onDrill={selectRange} onPromoter={setPromoterId} promoterId={promoterId} />
-        : <Empty>{!valid ? 'Select a valid reporting period.' : attendance?.error ? 'Attendance is unavailable. Use Refresh to try again.' : 'Loading attendance…'}</Empty>}
+        : <Empty>{attendanceEmpty}</Empty>}
     </DashboardPanel>,
+    kioskPresence: <KioskPresenceCharts presence={presence} roster={data.promoters || []}
+      kiosk={kiosk} promoterId={promoterId} unavailable={attendanceEmpty} />,
     stockHistory: <DashboardPanel title="Available stock history" subtitle={periodLabel} link="#inventory-kiosk" linkLabel="Inventory">
       {stock ? <StockTimeline key={focusedStock ? focusedStock.id + '/' + stockFocus.visit : 'stock'} initialStock={focusedStock} stock={stock}
         period={scopedPeriod} kiosk={kiosk} valid={valid} revision={refresh} />
@@ -531,10 +551,11 @@ export default function AnalyticsDashboard({ revision }) {
       </div>}
 
     <div className="dashboard-kpis">
-      {metrics.map(({ key, label, format, icon: Icon, tint }) => <section key={key} className={'panel dashboard-kpi ' + tint}>
+      {headlineMetrics.map(({ key, label, format, icon: Icon, tint }) => <section key={key} className={'panel dashboard-kpi ' + tint}>
         <div><h2>{label}</h2><span className="dashboard-kpi-icon"><Icon size={18} aria-hidden="true" /></span></div>
-        <strong>{format(stats?.current[key])}</strong>
-        {stats ? <small><Change value={stats.current[key]} prior={stats.prior.orders ? stats.prior[key] : null} /><span>vs {format(stats.prior[key])}</span></small>
+        <strong>{format(key === 'locations' ? data.locations?.length : stats?.current[key])}</strong>
+        {key === 'locations' ? <small>{locationsStatus}</small>
+          : stats ? <small><Change value={stats.current[key]} prior={stats.prior.orders ? stats.prior[key] : null} /><span>vs {format(stats.prior[key])}</span></small>
           : <small>{salesEmpty}</small>}
       </section>)}
     </div>
