@@ -1,3 +1,5 @@
+import { businessDateKey } from '../core/businessTime.js';
+
 export const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 export const weeks = ['1–7','8–14','15–21','22–end'];
 export const titles = { travel: 'ASM Travel', visibility: 'Store Visibility' };
@@ -49,23 +51,58 @@ export const asmKey = row => row.asmId ? 'id:'+row.asmId : 'name:'+row.asmName;
 export const filterRows = (rows,filters) => rows.filter(row =>
   Object.entries(filters).every(([key,value]) => !value || (key==='asm'?asmKey(row):row[key])===value));
 
-export function examples(tracker, year) {
-  const travel = tracker==='travel';
-  const cities = ['Pune','Surat','Goa','Mumbai','Delhi','Bengaluru','Chennai','Kolkata'];
-  const stores = ['Dorabjee’s','Fresh Market','Orchard Foods','Nature’s Basket','Food Square','Freshpik','Daily Mart','City Grocer'];
-  const names = ['Rajesh','Amit','Rakesh','Meera'];
-  const displays = ['Window','FSU','One-way','Gondola'];
-  const periods = [[3,5],[9,12],[20,24],[12,16],[23,26],[2,6],[16,19],[11,13],[27,33],[9,12],[18,21],[5,9],[23,27]];
-  return Array.from({length: 25}, (_,i) => {
-    const month = i<3 ? 0 : 1+Math.floor((i-3)/2);
-    const city = (travel ? i : [3,4,0,2,1,5,6,7][i%8])%8;
-    const [first,last] = periods[i%periods.length];
-    const date = day => new Date(Date.UTC(year,month,day)).toISOString().slice(0,10);
-    return {serial:i+1, asmName:names[(i+month)%4], city:cities[city],start:date(first),end:date(travel?last:last+30+(i%3)*15),
-      status: i===7 || i===16 ? (travel?'Cancelled':'Not executed') :
-        (i%3===0 || i>20) ? 'Planned' : (!travel && i%2===0 ? 'Live' : 'Completed'),
-      ...(travel ? {purpose:['Distributor review','Store visits','Team training','New market survey'][i%4]} :
-        {brand:i<3?'Barilla':['Barilla','Loacker','Twinings'][i%3],store:stores[city],displayType:displays[city%4],
-          location:['Camp','Adajan','Panaji','Bandra','South Extension','Indiranagar','Adyar','Salt Lake'][city],allocatedBy:names[i%4]})};
+const demoOutlets = [
+  { asmName: 'Rajesh', city: 'Mumbai', store: 'Nature’s Basket', location: 'Bandra', brand: 'Barilla', displayType: 'Gondola', purpose: 'Check pasta shelf placement and close the January replenishment plan.' },
+  { asmName: 'Amit', city: 'Delhi', store: 'Food Square', location: 'South Extension', brand: 'Twinings', displayType: 'Window', purpose: 'Review the tea display with the store manager and train the sampling team.' },
+  { asmName: 'Rajesh', city: 'Pune', store: 'Dorabjee’s', location: 'Camp', brand: 'Loacker', displayType: 'FSU', purpose: 'Audit wafer stock and agree on a weekend refill schedule.' },
+  { asmName: 'Meera', city: 'Bengaluru', store: 'Freshpik', location: 'Indiranagar', brand: 'Loacker', displayType: 'Gondola', purpose: 'Verify display placement, price tags and reorder levels for the wafer range.' },
+  { asmName: 'Rajesh', city: 'Surat', store: 'Fresh Market', location: 'Adajan', brand: 'Barilla', displayType: 'One-way', purpose: 'Review distributor fill rates and confirm delivery for the pasta promotion.' },
+  { asmName: 'Rakesh', city: 'Kolkata', store: 'City Grocer', location: 'Salt Lake', brand: 'Twinings', displayType: 'FSU', purpose: 'Check tea assortment gaps and coach the team on the in-store tasting.' },
+  { asmName: 'Meera', city: 'Chennai', store: 'Daily Mart', location: 'Adyar', brand: 'Barilla', displayType: 'Gondola', purpose: 'Measure shelf space and confirm the pasta display layout with the outlet.' },
+  { asmName: 'Rajesh', city: 'Panaji', store: 'Orchard Foods', location: 'Panjim Market', brand: 'Loacker', displayType: 'Window', purpose: 'Check seasonal gift pack availability and confirm festival display space.' },
+];
+
+// Online sample photos from https://unsplash.com/s/photos/supermarket-shelves
+const demoPhotos = [
+  'https://images.unsplash.com/photo-1604719312566-8912e9227c6a?w=640&fit=max&q=75',
+  'https://images.unsplash.com/photo-1760776140488-32fcfab4066a?w=640&fit=max&q=75',
+  'https://images.unsplash.com/photo-1759167632930-298bca6b4268?w=640&fit=max&q=75',
+  'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=640&fit=max&q=75',
+  'https://images.unsplash.com/photo-1670684684445-a4504dca0bbc?w=640&fit=max&q=75',
+  'https://images.unsplash.com/photo-1601600576337-c1d8a0d1373c?w=640&fit=max&q=75',
+  'https://images.unsplash.com/photo-1515706886582-54c73c5eaf41?w=640&fit=max&q=75',
+  'https://images.unsplash.com/photo-1765850909380-2bdfc1c33422?w=640&fit=max&q=75',
+];
+const tripDays = [2, 5, 9, 12, 16, 19, 23, 26];
+
+export function examples(tracker, year, today = businessDateKey()) {
+  const travel = tracker === 'travel';
+  const count = travel ? tripDays.length : 4;
+  return months.flatMap((_, month) => {
+    const monthKey = year + '-' + pad(month + 1);
+    return Array.from({ length: count }, (_, slot) => {
+      const index = month * count + slot;
+      const outlet = travel || month === 0
+        ? (month * 3 + slot) % demoOutlets.length
+        : 1 + (month * 3 + slot) % (demoOutlets.length - 1);
+      const { asmName, city, store, location, brand, displayType, purpose } =
+        demoOutlets[outlet];
+      const serial = index + 1;
+      const missed = index === 5 || index === 14;
+      if (travel) {
+        const start = monthKey + '-' + pad(tripDays[slot]);
+        const end = monthKey + '-' + pad(tripDays[slot] + 1);
+        const visit = month === 0 && slot < 4 ? purpose : slot % 2 === 0
+          ? `Follow up with the ${brand} team at ${store} in ${location}. Check stock availability and confirm the next replenishment.`
+          : `Visit ${store} in ${location} to review the ${brand} ${displayType.toLowerCase()} display and agree on any fixes with the outlet manager.`;
+        return { serial, asmName, city, start, end,
+          status: missed && start <= today ? 'Cancelled' : end >= today ? 'Planned' : 'Completed',
+          purpose: missed && start <= today ? visit + ' Cancelled after the outlet rescheduled.' : visit };
+      }
+      const { start, end } = displayPeriod(monthKey, 1);
+      const status = start > today ? 'Planned' : missed ? 'Not executed' : end < today ? 'Completed' : 'Live';
+      return { serial, asmName, city, start, end, status, brand, store, displayType, location,
+        image: demoPhotos[outlet], hasPhoto: true };
+    });
   });
 }

@@ -412,7 +412,7 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
   useEffect(()=>{
     if(demo) {
       const scope=tracker+'/'+user.id;
-      if(!samples.has(scope)) samples.set(scope,examples(tracker,yearNow()));
+      if(!samples.has(scope)) samples.set(scope,examples(tracker,yearNow(),businessDateKey()));
       const rows=samples.get(scope).filter(r=>r.start<=year+'-12-31' && r.end>=year+'-01-01').sort(byDate);
       const records=samples.get(scope);
       const masters={brands:distinct(records,'brand'),stores:[...new Map(records.filter(row=>row.store).map(row=>[JSON.stringify([row.store,row.city]),{name:row.store,city:row.city}])).values()]};
@@ -478,7 +478,7 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
           }):distinct(rows,field).map(v=><option key={v}>{v}</option>)}</select></label>)}
       <button onClick={()=>setFilters({})}>Show all</button>
       <button title="Refresh" aria-label="Refresh" onClick={()=>{refresh(n=>n+1);setMessage('');}}><RefreshCw/></button>
-      {!previewOnly && !['ASM','BRAND_MANAGER'].includes(user.role) && <button className="ft-demo" onClick={()=>{setDemo(!demo);setLocalYear(yearNow());setFilters({});setMessage('');}}>{demo?'Return to live data':'Try sample data'}</button>}
+      {!previewOnly && !['ASM','BRAND_MANAGER'].includes(user.role) && <button className="ft-demo" onClick={()=>{setDemo(!demo);setLocalYear(yearNow());setFilters({});setMessage('');}}>{demo?'Return to live data':'Show demo data'}</button>}
       <span className="ft-count" role="status">{message && message+' · '}{visible.length} {visible.length===1?'activity':'activities'}</span>
     </div>
     <div className="ft-legend">{statuses[tracker].map(status=><Status key={status} value={status}/>)}

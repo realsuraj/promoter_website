@@ -33,3 +33,10 @@
 .finance-import h2 { margin: 0; font-size: 1rem; }
 .finance-import .toolbar { align-items: end; }
 .finance-import input[type="file"] { max-width: min(400px, 68vw); }
+.finance-import summary, .finance-history-summary { cursor: pointer; font-weight: 650; }
+.finance-history-summary { padding: 12px 18px; }
+.finance-records { max-height: 60vh; }
+.finance-records table { border-collapse: separate; border-spacing: 0; }
+.finance-records th { position: sticky; top: 0; z-index: 1; }
+.finance-page .finance-export-format { display: flex; align-items: center; gap: 8px; }
+.finance-page .pagination label { display: inline-flex; align-items: center; }

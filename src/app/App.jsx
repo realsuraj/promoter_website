@@ -23,7 +23,7 @@ import EventManagementPage from '../features/EventManagementPage.jsx';
 import BackupPage from '../features/BackupPage.jsx';
 import SettingsPage from '../features/SettingsPage.jsx';
 import FinancePage from '../features/FinancePage.jsx';
-import { FinanceDashboard, FieldOpsDashboard } from '../features/WorkspaceDashboards.jsx';
+import { FieldOpsDashboard } from '../features/WorkspaceDashboards.jsx';
 import { businessDateKey } from '../core/businessTime.js';
 import { titles as trackers } from '../features/fieldCalendar.js';
 import useTheme from './useTheme.js';
@@ -33,7 +33,7 @@ const inventoryViews = { inventory: 'back-office', 'inventory-back-office': 'bac
 const compactSidebarQuery = '(max-width: 760px)';
 const superAdminPages = ['users', 'field-users', 'admins', 'events', 'backup', 'settings', 'inventory-management'];
 const FieldTrackers = React.lazy(() => import('../features/FieldTrackers.jsx'));
-const financePages = ['finance-dashboard', 'finance'];
+const financePages = ['finance', 'finance-dashboard'];
 const fieldPages = ['field-dashboard', ...Object.keys(trackers)];
 const employerSections = [
   ['presence', 'Attendance', CalendarCheck],
@@ -204,7 +204,7 @@ export default function App() {
   const managerPages = isBrandManager ? ['visibility'] : isAsm || isHo ? fieldPages : isFinance ? financePages : isPromoterManager ? ['dashboard', 'promoters', 'presence', 'promoter-photos','promoter-issues'] :
     isInventoryManager ? ['dashboard', 'inventory-back-office', 'inventory-kiosk', 'inventory', 'products'] : null;
   const page = managerPages ? (managerPages.includes(active) ? active : managerPages[0]) :
-    ((superAdminPages.includes(active) && !isSuperAdmin) || (active === 'finance' && !canUseFinance)) ? 'dashboard' : active;
+    ((superAdminPages.includes(active) && !isSuperAdmin) || (financePages.includes(active) && !canUseFinance)) ? 'dashboard' : active;
   const inventoryView = inventoryViews[page];
   const employerPage = employerSections.some(([value]) => value === page);
   const settingsPage = settingsSections.some(([value]) => value === page);
@@ -227,7 +227,7 @@ export default function App() {
         <span>Workspace</span>
         <WorkspaceIcon aria-hidden="true"/>
         <select aria-label="Workspace" value={workspace} onChange={event=>{
-          window.location.hash = { operations:'dashboard', finance:'finance-dashboard', field_ops:'field-dashboard' }[event.target.value];
+          window.location.hash = { operations:'dashboard', finance:'finance', field_ops:'field-dashboard' }[event.target.value];
           if (window.matchMedia(compactSidebarQuery).matches) setCollapsed(true);
         }}>
           <option value="operations">Operations</option>
@@ -239,8 +239,7 @@ export default function App() {
         if (event.target.closest('a') && window.matchMedia(compactSidebarQuery).matches) setCollapsed(true);
       }}>
         {workspace === 'finance' ? <>
-            <NavLink page={page} value="finance-dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
-            <NavLink page={page} value="finance" icon={FileChartColumn}>Reports &amp; imports</NavLink>
+            <NavLink page={page === 'finance-dashboard' ? 'finance' : page} value="finance" icon={FileChartColumn}>Finance records</NavLink>
           </> :
           workspace === 'field_ops' ? <>
             {!isBrandManager && <NavLink page={page} value="field-dashboard" icon={LayoutDashboard}>Dashboard</NavLink>}
@@ -274,7 +273,7 @@ export default function App() {
     </aside>
     <main className="content">
       {sessionError && <p className="error" role="alert">{sessionError}</p>}
-      {page === 'finance-dashboard' && canUseFinance ? <FinanceDashboard key={user.id}/> :
+      {page === 'finance-dashboard' && canUseFinance ? <FinancePage key={user.id}/> :
         page === 'field-dashboard' && canTrack ? <FieldOpsDashboard key={user.id} year={fieldYear} setYear={setFieldYear}/> :
         Object.hasOwn(trackers,page) && canTrack ? <React.Suspense fallback={<p role="status">Loading tracker…</p>}>
           <FieldTrackers key={user.id+page} user={user} tracker={page} selectedYear={fieldYear} onYearChange={setFieldYear}/>
