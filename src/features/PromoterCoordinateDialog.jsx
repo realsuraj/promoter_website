@@ -37,7 +37,7 @@ export default function PromoterCoordinateDialog({ promoter, onClose, onReviewed
     <section className="dialog" role="dialog" aria-modal="true" aria-labelledby="promoter-coordinates-title"
       onKeyDown={event => { if (event.key === 'Escape' && !busy) onClose(); }} onClick={event => event.stopPropagation()}>
       <header>
-        <h2 id="promoter-coordinates-title">Review kiosk coordinates</h2>
+        <h2 id="promoter-coordinates-title">Review store coordinates</h2>
         <button type="button" aria-label="Close" autoFocus disabled={busy} onClick={onClose}><X /></button>
       </header>
       <div className="promoter-coordinate-review">

@@ -15,7 +15,7 @@ const hours = minutes => {
 const hourAxis = minutes => minutes < 60 ? count(minutes) + 'm' : count(Math.round(minutes / 6) / 10) + 'h';
 const workMetrics = {
   work: { label: 'Work time', format: hours, axis: hourAxis },
-  verified: { label: 'Verified kiosk time', format: hours, axis: hourAxis },
+  verified: { label: 'Verified store time', format: hours, axis: hourAxis },
   people: { label: 'Promoters with activity', format: count, axis: count },
 };
 
@@ -141,7 +141,7 @@ export function PromoterActivity({ presence, view, onView, metric, onMetric, onD
     {pie ? <ShareChart key={scope + selectedMetric} rows={presence.promoters.map(row => ({ ...row, value: row[selectedMetric] }))}
       format={format} totalLabel={label.toLowerCase()} label="Promoter working time pie chart" empty={'No ' + label.toLowerCase() + ' was recorded for this selection.'}
       renderDetail={row => <>
-        <p>{count(row.activeShifts)} shifts with activity · {hours(row.work)} work time · {hours(row.verified)} verified kiosk time</p>
+        <p>{count(row.activeShifts)} shifts with activity · {hours(row.work)} work time · {hours(row.verified)} verified store time</p>
         {row.endedShifts > 0 && <p>{count(row.endedShifts - row.belowTarget)} of {count(row.endedShifts)} ended shifts met the verified-time target.</p>}
         {!promoterId && row.id !== UNASSIGNED && <button className="plain dashboard-expand" type="button" onClick={() => onPromoter(row.id)}>Filter to {row.name}</button>}
       </>} />
@@ -151,7 +151,7 @@ export function PromoterActivity({ presence, view, onView, metric, onMetric, onD
     <dl className="dashboard-insights dashboard-chart-summary">
       <div><dt>Promoters with activity</dt><dd>{count(presence.recorded)}</dd></div>
       <div><dt>Total work time</dt><dd>{hours(presence.work)}</dd></div>
-      <div><dt>Total verified kiosk time</dt><dd>{hours(presence.verified)}</dd></div>
+      <div><dt>Total verified store time</dt><dd>{hours(presence.verified)}</dd></div>
       <div><dt>Ended shifts meeting target</dt><dd>{presence.endedShifts ? percent((presence.endedShifts - presence.belowTarget) / presence.endedShifts) : '—'}</dd>
         <small>{presence.endedShifts ? `${count(presence.endedShifts - presence.belowTarget)} of ${count(presence.endedShifts)} shifts` : 'No ended shifts with a target'}</small></div>
     </dl>
@@ -183,7 +183,7 @@ export function StockTimeline({ stock, period, kiosk, valid, revision, initialSt
   const buckets = current?.data && analyzeStockHistory(current.data, { from, to, grouping });
   return <>
     <div className="dashboard-filter-fields dashboard-chart-tools">
-      {!kiosk && <label>Stock kiosk<select value={locationId || ''} onChange={event => setLocalKiosk(event.target.value)}>
+      {!kiosk && <label>Stock store<select value={locationId || ''} onChange={event => setLocalKiosk(event.target.value)}>
         {kiosks.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>}
       <label>Stock product<select value={productId || ''} onChange={event => setProduct(event.target.value)}>
@@ -193,7 +193,7 @@ export function StockTimeline({ stock, period, kiosk, valid, revision, initialSt
         <small>{count(selected.minimum)} minimum · {selected.kiosk}</small></span>}
     </div>
     {!valid ? <p className="dashboard-empty">Select a valid reporting period.</p>
-      : !selected ? <p className="dashboard-empty">No active products with stock data for this kiosk.</p>
+      : !selected ? <p className="dashboard-empty">No active products with stock data for this store.</p>
       : !current ? <p className="dashboard-empty" role="status">Loading stock history…</p>
       : current.error ? <p className="dashboard-empty" role="status">Stock history is unavailable. Use Refresh to try again.</p>
       : buckets.some(bucket => bucket.open != null) ?

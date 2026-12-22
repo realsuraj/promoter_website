@@ -85,9 +85,9 @@ function InventoryMenu({ view, collapsed }) {
         className={view === 'back-office' ? 'active' : ''} onClick={() => { if (collapsed) setExpanded(false); }}>
         <Warehouse aria-hidden="true" /><span>Back-office inventory</span>
       </a>
-      <a href="#inventory-kiosk" title="Kiosk inventory" aria-current={view === 'kiosk' ? 'page' : undefined}
+      <a href="#inventory-kiosk" title="Store inventory" aria-current={view === 'kiosk' ? 'page' : undefined}
         className={view === 'kiosk' ? 'active' : ''} onClick={() => { if (collapsed) setExpanded(false); }}>
-        <Store aria-hidden="true" /><span>Kiosk inventory</span>
+        <Store aria-hidden="true" /><span>Store inventory</span>
       </a>
     </div>
   </div>;
@@ -122,7 +122,7 @@ function Login({ onLogin, themeSwitch }) {
       </div>
       <div className="loginbody">
         <h1>Administrator sign in</h1>
-        <p>Sign in to manage kiosk operations.</p>
+        <p>Sign in to manage store operations.</p>
         <form onSubmit={submit}>
           <label>Username<div className="inputicon"><UserCircle /><input autoComplete="username" required
             value={username} onChange={event => setUsername(event.target.value)} placeholder="Enter username" /></div></label>

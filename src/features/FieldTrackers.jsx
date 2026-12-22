@@ -158,7 +158,7 @@ function IndiaCitySelect({value,existing,onChange}) {
       const next=states.find(item=>item.name===text)?.iso2||'';
       if(next!==stateCode){setStateCode(next);setCities([]);setLoading(!!next);onChange('');}
     }}/>
-    <SearchChoice label="City" id="ft-india-cities" required value={value} options={[...options,...savedCities]} placeholder={loading?'Loading locations…':'Search city'} onChange={city=>{
+    <SearchChoice label="City" id="ft-india-cities" required value={value} options={[...options,...savedCities]} placeholder={loading?'Loading cities…':'Search city'} onChange={city=>{
       const matchingState=states.find(item=>city.endsWith(', '+item.name));
       if(matchingState){setStateCode(matchingState.iso2);setStateText(matchingState.name);}
       onChange(city);

@@ -17,7 +17,7 @@ function duration(seconds) {
 export function KioskInKpi({ presence, unavailable }) {
   const total = presence ? presence.kioskInSeconds + presence.kioskOutSeconds : 0;
   return <section className="panel dashboard-kpi sky">
-    <div><h2>Kiosk in share</h2><span className="dashboard-kpi-icon"><MapPin size={18} aria-hidden="true" /></span></div>
+    <div><h2>Store in share</h2><span className="dashboard-kpi-icon"><MapPin size={18} aria-hidden="true" /></span></div>
     <strong>{total ? percent(presence.kioskInSeconds / total) : '—'}</strong>
     <small>{total
       ? `${duration(presence.kioskInSeconds)} in · ${duration(presence.kioskOutSeconds)} out`
@@ -58,7 +58,7 @@ function KioskTimeTrend({ buckets, gpsByPromoter, promoters, colorFor }) {
 
   return <div className="dashboard-grouped-frame">
     <div className="dashboard-grouped-caption">GPS-tracked duration</div>
-    <div className="dashboard-trend-scroll" role="region" aria-label="Promoter kiosk attendance stacked bar chart" tabIndex={0}>
+    <div className="dashboard-trend-scroll" role="region" aria-label="Promoter store attendance stacked bar chart" tabIndex={0}>
       <div className="dashboard-chart dashboard-grouped-plot">
         <div className="dashboard-chart-scale" aria-hidden="true">
           {ticks.map(tick => <span key={tick}>{tick === 0 ? '0h' : duration(tick)}</span>)}
@@ -92,7 +92,7 @@ function KioskTimeTrend({ buckets, gpsByPromoter, promoters, colorFor }) {
     </div>
     <div className="dashboard-product-series dashboard-grouped-legend">
       {people.map(person => <span key={person.id}><i style={{ background: person.color }} />{person.name}</span>)}
-      <span><i className="dashboard-attendance-out" />Outside kiosk</span>
+      <span><i className="dashboard-attendance-out" />Outside store</span>
       <span><i className="dashboard-attendance-unavailable" />GPS unavailable</span>
     </div>
     {picked && <div className="dashboard-attendance-details" aria-live="polite">
@@ -114,7 +114,7 @@ export default function KioskPresenceCharts({ presence, unavailable, colorFor })
 
   return <section className="panel dashboard-panel dashboard-kiosk-panel dashboard-paired-chart">
     <header className="dashboard-panel-heading">
-      <div><h2>Promoter kiosk attendance</h2><p>Kiosk-in time uses each promoter’s color</p></div>
+      <div><h2>Promoter store attendance</h2><p>Store-in time uses each promoter’s color</p></div>
     </header>
     {!presence || !promoters.length
       ? <p className="dashboard-empty">{presence ? 'No usable GPS time recorded for this selection.' : unavailable}</p>

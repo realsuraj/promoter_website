@@ -32,7 +32,7 @@ const metrics = [
   { key: 'multiUnitRate', label: 'Multi-unit order rate', short: 'Multi-unit order rate', format: rate, icon: Boxes, tint: 'lilac' },
 ];
 const headlineMetrics = ['revenue', 'orders', 'locations', 'average'].map(key => key === 'locations'
-  ? { key, label: 'Total locations', format: count, icon: MapPin, tint: 'lilac' }
+  ? { key, label: 'Total stores', format: count, icon: MapPin, tint: 'lilac' }
   : metrics.find(metric => metric.key === key));
 
 function Change({ value, prior, empty = 'No prior orders' }) {
@@ -256,9 +256,9 @@ function ProductPerformance({ stats, catalog, sales, period, kiosk, promoterId, 
 function TopLocationSales({ kiosks, onSelect }) {
   const top = kiosks.filter(row => row.id !== UNASSIGNED && row.orders > 0).slice(0, 5);
   const max = Math.max(0, top[0]?.revenue ?? 0) || 1;
-  return <DashboardPanel title="Top location sales" subtitle="Top 5 locations by confirmed revenue in the selected period"
+  return <DashboardPanel title="Top store sales" subtitle="Top 5 stores by confirmed revenue in the selected period"
     link="#sales" linkLabel="Sales">
-    {top.length ? <ol className="dashboard-location-sales" aria-label="Locations ranked by confirmed revenue">
+    {top.length ? <ol className="dashboard-location-sales" aria-label="Stores ranked by confirmed revenue">
       {top.map(row => <li key={row.id}>
         <button type="button" className="dashboard-text-button" onClick={() => onSelect(row.id)}
           title={'Filter dashboard to ' + row.name}>{row.name}</button>
@@ -268,7 +268,7 @@ function TopLocationSales({ kiosks, onSelect }) {
         </span>
         <small>{count(row.orders)} {row.orders === 1 ? 'order' : 'orders'}</small>
       </li>)}
-    </ol> : <Empty>No confirmed sales assigned to a location in this selection.</Empty>}
+    </ol> : <Empty>No confirmed sales assigned to a store in this selection.</Empty>}
   </DashboardPanel>;
 }
 
@@ -300,7 +300,7 @@ function LowStockChart({ products, kiosk, locations, locationIds, revision, load
         ...balance, detail: balance.kiosk || balance.detail, value: Number(balance.stock),
       })))
     : null, [stockProducts, selectedLocation, locationIds, officeStocks, productType]);
-  const subtitle = office ? 'Current back-office inventory' : 'Current kiosk inventory';
+  const subtitle = office ? 'Current back-office inventory' : 'Current store inventory';
   const ranked = (rows ?? []).filter(row => !warningsOnly || row.low)
     .sort((a, b) => a.value - b.value || a.name.localeCompare(b.name) || a.detail.localeCompare(b.detail));
   const pageSize = 4;
@@ -313,10 +313,10 @@ function LowStockChart({ products, kiosk, locations, locationIds, revision, load
   return <DashboardPanel title="Low stock by product" subtitle={subtitle} link={office ? '#inventory-back-office' : '#inventory-kiosk'} linkLabel="Inventory">
     <div className="dashboard-filter-fields dashboard-chart-tools dashboard-inventory-toolbar dashboard-low-stock-filters">
       <label>Stock source<select value={source} onChange={event => setSource(event.target.value)}>
-        <option value="kiosk">Kiosk</option><option value="office">Back office</option>
+        <option value="kiosk">Store</option><option value="office">Back office</option>
       </select></label>
-      <label>Location<select value={selectedLocation} disabled={Boolean(kiosk)} onChange={event => setLocation(event.target.value)}>
-        {!kiosk && <option value="">All locations</option>}
+      <label>Store name<select value={selectedLocation} disabled={Boolean(kiosk)} onChange={event => setLocation(event.target.value)}>
+        {!kiosk && <option value="">All stores</option>}
         {kiosk && !locationOptions.some(([id]) => id === kiosk) && <option value={kiosk}>{locations.find(([id]) => id === kiosk)?.[1] || kiosk}</option>}
         {locationOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>
@@ -341,7 +341,7 @@ function LowStockChart({ products, kiosk, locations, locationIds, revision, load
         {chartRows.length > 0 &&
           <div className="dashboard-inventory-plot">
             <ShareChart key={listKey + '/' + page}
-              rows={chartRows} ascending format={count} label="Lowest remaining inventory by product and location" totalLabel="units shown"
+              rows={chartRows} ascending format={count} label="Lowest remaining inventory by product and store" totalLabel="units shown"
               renderDetail={row => <p>{row.kiosk} · {count(row.stock)} remaining · Minimum {count(row.minimum)}</p>} />
           </div>
         }
@@ -469,7 +469,7 @@ export default function AnalyticsDashboard({ revision }) {
   const kioskOptions = useMemo(() => {
     const options = new Map(locationNames);
     for (const sale of prepared || []) {
-      if (!options.has(sale.locationId)) options.set(sale.locationId, sale.locationId === UNASSIGNED ? 'Unassigned kiosk' : sale.locationId);
+      if (!options.has(sale.locationId)) options.set(sale.locationId, sale.locationId === UNASSIGNED ? 'Unassigned store' : sale.locationId);
     }
     return [...options].sort(([, a], [, b]) => a.localeCompare(b));
   }, [locationNames, prepared]);
@@ -502,7 +502,7 @@ export default function AnalyticsDashboard({ revision }) {
   const selectDay = day => setPeriod({ from: day, to: day, preset: day === today ? 1 : null, singleDay: true });
   const setOption = (key, value) => setPreferences(current => ({ ...current, [key]: value }));
   const salesEmpty = !valid ? 'Select a valid reporting period.' : loading ? 'Loading sales…' : 'Sales data is unavailable.';
-  const locationsStatus = locationScope ? (promoterId ? 'Locations for selected promoter' : 'Registered locations in selection') : loading ? 'Loading locations…' : 'Location data is unavailable.';
+  const locationsStatus = locationScope ? (promoterId ? 'Stores for selected promoter' : 'Registered stores in selection') : loading ? 'Loading stores…' : 'Store data is unavailable.';
   const attendanceEmpty = !valid ? 'Select a valid reporting period.' : attendance?.error
     ? 'Attendance is unavailable. Use Refresh to try again.' : 'Loading attendance…';
   const salesWidget = (title, content) => stats ? content : <DashboardPanel title={title}><Empty>{salesEmpty}</Empty></DashboardPanel>;
@@ -514,7 +514,7 @@ export default function AnalyticsDashboard({ revision }) {
         : <Empty>{salesEmpty}</Empty>}
     </DashboardPanel>,
     childSales: salesWidget('Child product sales', <ChildProductSales key={scope} stats={stats} colorFor={id => variantColors.get(id)} />),
-    highlights: salesWidget('Top location sales', <TopLocationSales kiosks={stats?.kiosks} onSelect={setKiosk} />),
+    highlights: salesWidget('Top store sales', <TopLocationSales kiosks={stats?.kiosks} onSelect={setKiosk} />),
     kioskPresence: <KioskPresenceCharts key={scope} presence={presence} unavailable={attendanceEmpty} colorFor={id => promoterColors.get(id)} />,
     products: salesWidget('Product performance', <ProductPerformance scope={scope} stats={stats} catalog={data.products || []}
       sales={prepared} period={scopedPeriod} kiosk={kiosk} promoterId={promoterId} colorFor={id => variantColors.get(id)} />),
@@ -527,7 +527,7 @@ export default function AnalyticsDashboard({ revision }) {
 
   return <div className="analysis-dashboard" aria-busy={loading}>
     <div className="pagehead dashboard-pagehead">
-      <div><h1>Dashboard</h1><p>Sales, promoter activity and kiosk inventory</p></div>
+      <div><h1>Dashboard</h1><p>Sales, promoter activity and store inventory</p></div>
       <div className="dashboard-refresh">
         {data.updated && <small>{data.failed.length ? 'Refresh attempted' : 'Data refreshed'} {refreshDate.format(data.updated)} IST</small>}
         <button type="button" className="plain" onClick={load} disabled={loading}>
@@ -552,8 +552,8 @@ export default function AnalyticsDashboard({ revision }) {
         <label>From<input type="date" value={period.from} max={today}
           onChange={event => oneDay ? selectDay(event.target.value) : selectRange(event.target.value, period.to)} /></label>
         {!oneDay && <label>To<input type="date" value={period.to} max={today} onChange={event => selectRange(period.from, event.target.value)} /></label>}
-        <label><span><MapPin size={13} aria-hidden="true" /> Kiosk</span><select aria-label="Kiosk" value={kiosk} onChange={event => setKiosk(event.target.value)}>
-          <option value="">All kiosks</option>
+        <label><span><MapPin size={13} aria-hidden="true" /> Store name</span><select aria-label="Store name" value={kiosk} onChange={event => setKiosk(event.target.value)}>
+          <option value="">All stores</option>
           {kiosk && !kioskOptions.some(([id]) => id === kiosk) && <option value={kiosk}>{kiosk}</option>}
           {kioskOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select></label>
@@ -587,7 +587,7 @@ export default function AnalyticsDashboard({ revision }) {
       {Object.entries(panels).map(([id, panel]) => <div key={id} className={'dashboard-widget dashboard-widget-' + id}>{panel}</div>)}
     </div>
     {stats && (stats.undated > 0 || stats.missingItems > 0) && <p className="dashboard-data-note" role="status">
-      {stats.undated > 0 && <span>{count(stats.undated)} orders in this kiosk and promoter scope have no valid sale date.</span>}
+      {stats.undated > 0 && <span>{count(stats.undated)} orders in this store and promoter scope have no valid sale date.</span>}
       {stats.missingItems > 0 && <span>{count(stats.missingItems)} confirmed orders in the reporting period have no product lines.</span>}
     </p>}
   </div>;

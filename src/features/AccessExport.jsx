@@ -66,7 +66,7 @@ export default function AccessExport({candidate,revision,onClose}){
             <legend>Assigned products</legend>
             <button type="button" className="plain" onClick={()=>setSelected(products.map(product=>product.id))}>Select all</button>
             <button type="button" className="plain" onClick={()=>setSelected([])}>Clear selection</button>
-            {!products.length&&<p>No active sale products are available at this promoter’s location.</p>}
+            {!products.length&&<p>No active sale products are available at this promoter’s store.</p>}
             {children.length>0&&<><p className="access-child-note">Child products ({children.length})</p>{productChoices(children)}</>}
             {parents.length>0&&<><p className="access-child-note">Parent packs ({parents.length})</p>{productChoices(parents)}</>}
             {includedProducts.length>selected.length&&<p className="access-child-note">{includedProducts.length} products will be included, including linked parent packs or children needed for the selected products.</p>}

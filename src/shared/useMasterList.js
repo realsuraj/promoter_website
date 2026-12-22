@@ -44,11 +44,11 @@ export default function useMasterList(resource, enabled) {
     };
   }, [repo, enabled]);
 
-  const create = useCallback(async name => {
+  const create = useCallback(async (name, city) => {
     let saved = options.find(option => nameKey(option.name) === nameKey(name));
     if (!saved) {
       try {
-        saved = await repo.save({ name });
+        saved = await repo.save(resource === 'locations' ? { name, city } : { name });
       } catch (failure) {
         // Another admin may have added the same name since the dropdown loaded.
         const latest = await repo.list().catch(() => []);
@@ -61,7 +61,7 @@ export default function useMasterList(resource, enabled) {
       setError('');
     }
     return saved;
-  }, [repo, options]);
+  }, [repo, options, resource]);
 
   const upsert = useCallback(record => {
     setOptions(current => sorted([...current.filter(option => option.id !== record.id), record]));

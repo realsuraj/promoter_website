@@ -22,7 +22,7 @@ export default function SaleDetailsDialog({ sale, productsById, onClose }) {
   const fields = [
     ['Order no.', sale.orderNumber || sale.transactionId],
     ['Promoter', sale.promoter],
-    ['Location', sale.location],
+    ['Store name', sale.location],
     ['Date (IST)', saleDisplayDate(sale)],
     ['Time (IST)', saleTimeKey(sale)],
     ['Status', sale.status?.replaceAll('_', ' ')],

@@ -107,27 +107,27 @@ export default function InventoryPage({ view }) {
 
   return <>
     <div className="pagehead">
-      <h1 id="inventory-heading">{showBackOffice ? 'Back-office inventory' : 'Kiosk inventory'}</h1>
+      <h1 id="inventory-heading">{showBackOffice ? 'Back-office inventory' : 'Store inventory'}</h1>
       <button className="plain" disabled={loading || !!busy} onClick={refresh}><RefreshCw />Refresh</button>
     </div>
     <section className="panel table-panel inventory-panel" aria-labelledby="inventory-heading">
       <div className="table-controls">
         <div className="toolbar inventory-toolbar">
-          <label className="location-picker">Location
+          <label className="location-picker">Store name
             <select value={location?.id ?? ''} disabled={!location || kioskDisabled}
               onChange={event => { selectLocation(event.target.value); setMessage(''); }}>
-              {!location && <option value="">Select a location</option>}
+              {!location && <option value="">Select a store</option>}
               {locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
             </select>
           </label>
         </div>
         {loadError && <p className="error" role="alert">Unable to load inventory. {loadError}</p>}
         {showBackOffice && officeError && <p className="error" role="alert">Unable to load back-office inventory. {officeError}</p>}
-        {showBackOffice && inventory.unassignedBoxes > 0 && <p className="error" role="status">{inventory.unassignedBoxes} cartons from the previous back-office setup still need a location.</p>}
+        {showBackOffice && inventory.unassignedBoxes > 0 && <p className="error" role="status">{inventory.unassignedBoxes} cartons from the previous back-office setup still need a store.</p>}
         {message && <p className="inventory-success" role="status">{message}</p>}
       </div>
 
-      <div ref={tableViewport} className="tablewrap" role="region" aria-label={showBackOffice ? 'Back-office stock table' : 'Kiosk stock table'} tabIndex={0}>
+      <div ref={tableViewport} className="tablewrap" role="region" aria-label={showBackOffice ? 'Back-office stock table' : 'Store stock table'} tabIndex={0}>
         {showBackOffice ? <table>
           <thead><tr><th>Product</th><th>SKU</th><th>Units per carton</th><th>Cartons</th><th>Pcs</th><th>Total units</th><th>Actions</th></tr></thead>
           <tbody>
@@ -152,10 +152,10 @@ export default function InventoryPage({ view }) {
                 ]} /></td>
               </tr>;
             })}
-            {!officeProducts.length && <tr><td colSpan="7" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage stock.' : 'No boxed products or minis are available at this location.'}</td></tr>}
+            {!officeProducts.length && <tr><td colSpan="7" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a store to manage stock.' : 'No boxed products or minis are available at this store.'}</td></tr>}
           </tbody>
         </table> : <table>
-          <thead><tr><th>Product</th><th>SKU</th><th>Available at kiosk</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Product</th><th>SKU</th><th>Available at store</th><th>Actions</th></tr></thead>
           <tbody>
             {location && locationProducts.map(product => {
               const stock = kioskStock(product, location.id);
@@ -173,7 +173,7 @@ export default function InventoryPage({ view }) {
                 ]} /></td>
               </tr>;
             })}
-            {!locationProducts.length && <tr><td colSpan="4" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage kiosk inventory.' : 'No products are available at this location.'}</td></tr>}
+            {!locationProducts.length && <tr><td colSpan="4" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a store to manage store inventory.' : 'No products are available at this store.'}</td></tr>}
           </tbody>
         </table>}
       </div>
@@ -262,7 +262,7 @@ function InventoryDialog({ action, location, busy, onClose, onSave }) {
         <label>Units per carton
           <input type="number" required={needsSize} min="1" max={MAX_UNITS_PER_BOX} step="1" value={sizeValue} disabled={busy}
             onChange={event => setSizeValue(event.target.value)} />
-          <small>Applies at all locations.</small>
+          <small>Applies at all stores.</small>
         </label>
         <label>Cartons
           <input autoFocus type="number" required min="0" max={MAX_STOCK} step="1" value={value} disabled={busy}

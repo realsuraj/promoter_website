@@ -52,7 +52,7 @@ export default function DailyStockReconciliation({ locations, revision, managerV
             onChange={event => selectPeriod(mode, event.target.value ? event.target.value + '-01' : '')} /></label>
         : <label>{mode === 'Weekly' ? 'Any day in week (Mon–Sun)' : 'Date (IST)'}<input type="date" value={anchor} max={today}
             onChange={event => selectPeriod(mode, event.target.value)} /></label>}
-      <label>Kiosk<select value={locationId || ''} onChange={event => setLocation(event.target.value)}><option value="" disabled>Select kiosk</option>{locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+      <label>Store name<select value={locationId || ''} onChange={event => setLocation(event.target.value)}><option value="" disabled>Select store</option>{locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
       <label>Product or SKU<input value={search} placeholder="Search products" onChange={event => setSearch(event.target.value)} /></label>
       <label className="inventory-review-checkbox"><input type="checkbox" checked={varianceOnly} onChange={event => setVarianceOnly(event.target.checked)} />Variance only</label>
     </div>
@@ -69,7 +69,7 @@ export default function DailyStockReconciliation({ locations, revision, managerV
           <tfoot><tr><th>Total</th><td>{number(earlier.reduce((n, r) => n + r.units, 0))}</td><td>{number(earlier.reduce((n, r) => n + r.pieces, 0))}</td></tr></tfoot>
         </table></div> : <p className="dashboard-empty">No matching confirmed sales before tracking in this selection.</p>}
     </>}
-    {!valid ? <p className="dashboard-empty">Select a kiosk and valid date range.</p> : !data ? <p className="dashboard-empty">{error ? 'Reconciliation unavailable.' : 'Loading reconciliation…'}</p> : !data.available ?
+    {!valid ? <p className="dashboard-empty">Select a store and valid date range.</p> : !data ? <p className="dashboard-empty">{error ? 'Reconciliation unavailable.' : 'Loading reconciliation…'}</p> : !data.available ?
       <p className="dashboard-empty">Detailed tracking began {timestamp.format(new Date(data.trackingStartedAt))}. Opening stock and movements are unavailable for this period.</p> : <>
         {data.partial && <p className="dashboard-neutral">Tracking started at {timestamp.format(new Date(data.trackingStartedAt))}. Opening is the balance at that time, and movements are recorded from then onward.</p>}
         <div className="inventory-review-table inventory-reconciliation-table" role="region" aria-label="Stock reconciliation for selected range" tabIndex={0}>
@@ -86,7 +86,7 @@ export default function DailyStockReconciliation({ locations, revision, managerV
             {!rows.length && <tr><td className="empty" colSpan={12}>No products match the filters.</td></tr>}
           </tbody></table>
         </div>
-        <p className="dashboard-neutral">Stock in includes transfers to this kiosk and increases entered manually. Offline sales reduce stock when imported. A physical count corrects only the difference from the recorded balance.</p>
+        <p className="dashboard-neutral">Stock in includes transfers to this store and increases entered manually. Offline sales reduce stock when imported. A physical count corrects only the difference from the recorded balance.</p>
       </>}
   </>;
 }

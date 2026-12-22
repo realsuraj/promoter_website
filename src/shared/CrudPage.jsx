@@ -4,6 +4,7 @@ import {
   ChevronRight, RefreshCw, KeyRound, LockKeyhole, MapPin, Search,
 } from 'lucide-react';
 import { recordReportExport, repository, updateProductLocationStocks } from '../core/api.js';
+import LocationCityFields from './LocationCityFields.jsx';
 import { businessDateKey as today, saleDateKey as recordDate, saleDisplayDate as displayDate, saleTimeKey as recordTime } from '../core/businessTime.js';
 import MasterSelect from './MasterSelect.jsx';
 import RowActions from './RowActions.jsx';
@@ -42,10 +43,18 @@ function saleProductSummary(sale) {
 
 const salesTableFields = [
   { key: 'image', label: 'Image' }, { key: 'date', label: 'Date (IST)' },
-  { key: 'promoter', label: 'Promoter' }, { key: 'location', label: 'Location' },
+  { key: 'promoter', label: 'Promoter' }, { key: 'location', label: 'Store name' },
   { key: 'product', label: 'Product' }, { key: 'quantity', label: 'Qty' },
   { key: 'amount', label: 'Amount (₹)' },
 ];
+
+function locationTableValue(row, field) {
+  const city = row.city || '';
+  const separator = city.lastIndexOf(', ');
+  if (field === 'state') return separator < 0 ? '' : city.slice(separator + 2).trim();
+  if (field === 'city') return (separator < 0 ? city : city.slice(0, separator)).trim();
+  return row[field];
+}
 
 function saleTableValue(field, sale, productsById, showDetails) {
   switch (field) {
@@ -115,7 +124,9 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
     ? config.fields.filter(field => ['employeeCode','name','locationId','mobile','status'].includes(field.key))
     : config.resource === 'attendance'
       ? config.fields.filter(field => ['recordType','promoter','location','date','verifiedMinutes','status'].includes(field.key))
-      : config.fields;
+      : config.resource === 'locations'
+        ? [...config.fields, { key: 'state', label: 'State' }]
+        : config.fields;
   const { options: locationOptions, error: locationError, loading: locationsLoading, create: createLocation } =
     useMasterList('locations', ['products', 'promoters'].includes(config.resource));
   const stockLocationOptions = stockProduct ? locationOptions.filter(location => isProductAvailableAt(stockProduct, location.id)) : [];
@@ -217,9 +228,10 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
       return result.sort((a, b) => value(a).localeCompare(value(b)) * sort.dir);
     }
     if (!sort) return config.resource === 'products' ? result.sort(childProductsFirst) : result;
+    const sortValue = row => config.resource === 'locations' ? locationTableValue(row, sort.key) : row[sort.key];
     return result.sort((a, b) =>
-      String(a[sort.key] ?? '').localeCompare(
-        String(b[sort.key] ?? ''), undefined, { numeric: true },
+      String(sortValue(a) ?? '').localeCompare(
+        String(sortValue(b) ?? ''), undefined, { numeric: true },
       ) * sort.dir,
     );
   }, [rows, query, status, sort, config.resource, salesFilters, locationFilterId]);
@@ -316,11 +328,11 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
     event.preventDefault();
     if (busy || masterEditing) return;
     if (!stockLocationId || !stockValues.length) {
-      setError('Select a kiosk/location or add a new one first.');
+      setError('Select a store or add a new one first.');
       return;
     }
     if (stockValues.some(value => !Number.isInteger(value.stock) || value.stock < 0 || value.stock > 2147483647)) {
-      setError('Stock for every kiosk must be a whole number from 0 to 2,147,483,647.');
+      setError('Stock for every store must be a whole number from 0 to 2,147,483,647.');
       return;
     }
     setBusy(true);
@@ -343,8 +355,8 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
     const requested = [...new Set(ids)];
     if (!requested.length) return;
     if (config.resource === 'locations') {
-      const locationNames = requested.map(id => rows.find(row => row.id === id)?.name || 'this location');
-      if (!window.confirm(`Deleting ${locationNames.join(', ')} will unlink promoter assignments and keep historical names. Locations with stock or sales cannot be deleted. Continue?`)) return;
+      const locationNames = requested.map(id => rows.find(row => row.id === id)?.name || 'this store');
+      if (!window.confirm(`Deleting ${locationNames.join(', ')} will unlink promoter assignments and keep historical names. Stores with stock or sales cannot be deleted. Continue?`)) return;
     }
     let productChildrenToDelink = [];
     if (config.resource === 'products') {
@@ -356,7 +368,7 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
       }
     }
     const deletePrompt = config.resource === 'sales'
-      ? `Delete ${requested.length} sale record(s)? Confirmed sales will be removed from reports and their quantities restored to the recorded kiosk. Older sales without a recorded kiosk cannot be deleted.`
+      ? `Delete ${requested.length} sale record(s)? Confirmed sales will be removed from reports and their quantities restored to the recorded store. Older sales without a recorded store cannot be deleted.`
       : `Delete ${requested.length} record(s)?`;
     if (config.resource !== 'locations' && !productChildrenToDelink.length && !window.confirm(deletePrompt)) return;
     // Delete selected children first so the parent foreign key stays valid.
@@ -434,11 +446,11 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
         )).join(','),
       ),
     ].join('\n');
-    const name = (options?.name || config.resource)
+    const name = (options?.name || (config.resource === 'locations' ? 'stores' : config.resource))
       .trim()
       .replace(/[\\/:*?"<>|]+/g, '-')
       .replace(/\s+/g, '-');
-    const filename = `${name || config.resource}.csv`;
+    const filename = `${name || config.title.toLowerCase()}.csv`;
     const resources = { products: 'PRODUCT', locations: 'LOCATION', promoters: 'PROMOTER', sales: 'SALES' };
     const filters = { search: query.slice(0, 200), status, locationId: locationFilterId };
     if (config.resource === 'sales') Object.assign(filters, {
@@ -487,6 +499,8 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
 
   function renderRecordField(field) {
     const readOnly = modal.mode === 'view' || busy;
+    if (field.type === 'city') return <LocationCityFields key={field.key} value={modal.row.city} disabled={readOnly}
+      onChange={city => setModal(current => ({ ...current, row: { ...current.row, city } }))} />;
     if (field.type === 'category' || field.type === 'location') {
       const category = field.type === 'category';
       const options = category ? categoryOptions : locationOptions;
@@ -537,6 +551,7 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
   function renderTableValue(field, row) {
     if (isSales) return saleTableValue(field, row, productsById, () => open('view', row));
     if (config.resource === 'products') return <ProductTableCell product={row} field={field} onShowParents={setParentDetails} />;
+    if (config.resource === 'locations') return locationTableValue(row, field) || '—';
     if (field === 'locationId') return row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—';
     if (field !== 'status') return row[field] ?? '—';
     if (config.resource !== 'promoters') {
@@ -555,15 +570,15 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
       <div className="table-controls">
         <div className="toolbar">
           {!protectedRecord && <button className="green" onClick={() => open('new')}><Plus />New</button>}
-          {config.resource === 'locations' && <label className="location-picker">Location
-            <select aria-label="Select location" value={locationFilterId} disabled={busy || loading}
+          {config.resource === 'locations' && <label className="location-picker">Store name
+            <select aria-label="Select store" value={locationFilterId} disabled={busy || loading}
               onChange={event => {
                 if (event.target.value === '__add_new__') { setLocationFilterId(''); open('new'); }
                 else { setLocationFilterId(event.target.value); setPage(1); }
               }}>
-              <option value="">All locations</option>
+              <option value="">All stores</option>
               {rows.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}
-              <option value="__add_new__">+ Add new location...</option>
+              <option value="__add_new__">+ Add new store...</option>
             </select>
           </label>}
           {selected.length > 0 && config.resource !== 'attendance' && <button className="red" disabled={busy} onClick={() => remove(selected)}><Trash2 />{selected.length} selected · Delete</button>}
@@ -627,10 +642,10 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
               { label: 'View details', icon: Eye, onSelect: () => open('view', row) },
               canEditSales && config.resource === 'sales' && { label: 'Edit', icon: Pencil, disabled: busy, onSelect: () => setSaleToEdit(row) },
               !protectedRecord && { label: 'Edit', icon: Pencil, disabled: busy, onSelect: () => open('edit', row) },
-              config.resource === 'products' && { label: 'Manage kiosk stock', icon: Warehouse, disabled: busy || locationsLoading || !!locationError, onSelect: () => openLocationStock(row) },
+              config.resource === 'products' && { label: 'Manage store stock', icon: Warehouse, disabled: busy || locationsLoading || !!locationError, onSelect: () => openLocationStock(row) },
               onExportAccess && { label: 'Export login CSV', icon: KeyRound, disabled: row.status !== 'Active', onSelect: () => onExportAccess(row) },
               config.resource === 'promoters' && { label: 'Set online password', icon: LockKeyhole, disabled: busy, onSelect: () => setPasswordPromoter(row) },
-              config.resource === 'promoters' && row.coordinateRequest && { label: 'Review location request', icon: MapPin, disabled: busy, onSelect: () => setCoordinatePromoter(row) },
+              config.resource === 'promoters' && row.coordinateRequest && { label: 'Review store coordinate request', icon: MapPin, disabled: busy, onSelect: () => setCoordinatePromoter(row) },
             ]} /></td>
           </tr>)}
           {!visible.length && <tr><td colSpan={tableFields.length + (isSales ? 2 : 3)} className="empty">{loading ? 'Loading records…' : 'No records found'}</td></tr>}
@@ -673,8 +688,8 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
 
           {config.resource === 'promoters' && (modal.row.latitude == null || modal.row.latitude === '' ||
             modal.row.longitude == null || modal.row.longitude === '') &&
-            <p className="presence-muted">Enter both kiosk coordinates to enable GPS-verified presence.</p>}
-          {locationError && <p className="error" role="alert">Unable to load kiosk locations: {locationError}</p>}
+            <p className="presence-muted">Enter both store coordinates to enable GPS-verified presence.</p>}
+          {locationError && <p className="error" role="alert">Unable to load stores: {locationError}</p>}
           {error && <p className="error">{error}</p>}
           <footer><button type="button" className="plain" onClick={() => setModal(null)} disabled={busy}>Close</button>{modal.mode !== 'view' && <button className="blue" disabled={busy || masterEditing || (config.resource === 'products' && creatingParent) || (config.resource === 'promoters' && (locationsLoading || !!locationError))}>{busy ? 'Saving…' : 'Save record'}</button>}</footer>
         </form>
@@ -683,11 +698,11 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
     {modal && creatingParent && <PriceSourceDialog onCreate={createParentForChild} onClose={() => setCreatingParent(false)}
       locations={locationOptions} locationsLoading={locationsLoading} locationError={locationError} />}
     {stockProduct && <div className="overlay" onClick={() => !busy && setStockProduct(null)}>
-      <section className="dialog" role="dialog" aria-modal="true" aria-label={`Kiosk stock for ${stockProduct.name}`} onClick={(event) => event.stopPropagation()}>
-        <header><h2>Kiosk stock · {stockProduct.name}</h2><button aria-label="Close" onClick={() => setStockProduct(null)} disabled={busy}><X /></button></header>
+      <section className="dialog" role="dialog" aria-modal="true" aria-label={`Store stock for ${stockProduct.name}`} onClick={(event) => event.stopPropagation()}>
+        <header><h2>Store stock · {stockProduct.name}</h2><button aria-label="Close" onClick={() => setStockProduct(null)} disabled={busy}><X /></button></header>
         <form onSubmit={saveLocationStocks}>
           <div className="formgrid">
-            <MasterSelect label="Kiosk / location" singular="location" options={stockLocationOptions} value={stockLocationId}
+            <MasterSelect label="Store name" singular="location" options={stockLocationOptions} value={stockLocationId}
               loading={locationsLoading} disabled={busy} error={locationError}
               onCreate={stockProduct.locationIds == null ? createLocation : undefined} onEditingChange={setMasterEditing}
               onChange={id => {
@@ -706,11 +721,11 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
                     : [...values, { locationId: stockLocationId, stock }]);
                 }} />
             </label>
-            <p className="stock-selection-help">Choose a location to edit its stock. Changes for other locations are kept when you switch.</p>
+            <p className="stock-selection-help">Choose a store to edit its stock. Changes for other stores are kept when you switch.</p>
           </div>
-          {locationError && <p className="error" role="alert">Unable to load kiosk locations: {locationError}</p>}
+          {locationError && <p className="error" role="alert">Unable to load stores: {locationError}</p>}
           {error && <p className="error" role="alert">{error}</p>}
-          <footer><button type="button" className="plain" onClick={() => setStockProduct(null)} disabled={busy}>Cancel</button><button className="blue" disabled={busy || masterEditing || locationsLoading || !!locationError || !stockValues.length}>{busy ? 'Saving…' : 'Save kiosk stock'}</button></footer>
+          <footer><button type="button" className="plain" onClick={() => setStockProduct(null)} disabled={busy}>Cancel</button><button className="blue" disabled={busy || masterEditing || locationsLoading || !!locationError || !stockValues.length}>{busy ? 'Saving…' : 'Save store stock'}</button></footer>
         </form>
       </section>
     </div>}

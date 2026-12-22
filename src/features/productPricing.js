@@ -34,7 +34,7 @@ export function prepareProductPricing(product, products) {
   if (status !== 'Active' && children.some(child => child.status === 'Active')) throw new Error('This parent has active children. Keep it active or deactivate those children first.');
   const common = { id: product.id, sku: product.sku, categoryId: product.categoryId || null, name, imageUrl, role, status, productType: product.productType || 'SALE' };
   if (!product.id && product.locationIds != null) {
-    if (!product.locationIds.length) throw new Error('Choose at least one location for this product.');
+    if (!product.locationIds.length) throw new Error('Choose at least one store for this product.');
     common.locationIds = product.locationIds;
   }
   if (product.hasBox) {

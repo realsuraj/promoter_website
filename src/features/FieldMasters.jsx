@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { request } from '../core/api.js';
+import LocationCityFields from '../shared/LocationCityFields.jsx';
 
 export default function FieldMasters({masters,user,update,close}) {
   const dialog=useRef(null);
@@ -34,7 +35,7 @@ export default function FieldMasters({masters,user,update,close}) {
     </button>)}</div>
     <form onSubmit={e=>{e.preventDefault();save({name:name.trim(),city:store?city.trim():null});}}>
       <label>{store?'Store name':'Brand name'}<input required maxLength={store?160:120} value={name} onChange={e=>setName(e.target.value)}/></label>
-      {store && <label>City<input required maxLength={120} value={city} onChange={e=>setCity(e.target.value)}/></label>}
+      {store && <LocationCityFields key={type + ':' + message} value={city} onChange={setCity} disabled={busy} />}
       <button className="blue" disabled={busy||!name.trim()||(store&&!city.trim())}><Plus/>Add {type}</button>
     </form>
     {error && <p className="error" role="alert">{error}</p>}

@@ -217,7 +217,7 @@ export function analyzeSales(sales, { from, to, kiosk, promoterId, locations, pr
   const variantRows = new Map();
   let undated = 0;
   let missingItems = 0;
-  const kioskName = id => id === UNASSIGNED ? 'Unassigned kiosk' : locations.get(id) || id;
+  const kioskName = id => id === UNASSIGNED ? 'Unassigned store' : locations.get(id) || id;
 
   for (const sale of sales) {
     if (!withinKiosk(sale.locationId, kiosk) || (promoterId && sale.promoterId !== promoterId)) continue;
