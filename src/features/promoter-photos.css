@@ -31,9 +31,14 @@ button.photo-preview { display: block; width: 100%; padding: 0; border: 0; borde
 .photo-detail-body dt { color: var(--muted); }
 .photo-detail-body dd { margin: 0; overflow-wrap: anywhere; }
 .photo-detail-body dd .photo-location { margin-top: 0; }
+.photo-delete-action { min-width: 0; }
+.photo-delete-action .error { margin: 6px 0 0; }
+.photo-dialog footer:has(.photo-delete-action) { align-items: start; justify-content: space-between; }
 
-.issue-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%,310px),1fr)); align-items: start; }
-.issue-body, .issue-body form, .issue-contacts { display:grid; gap:12px; }
+.issue-grid { align-items: start; }
+.issue-body, .issue-body form, .issue-contacts { display:grid; gap:8px; }
+.issue-body { margin-top: 10px; font-size: 13px; }
+.photo-card .issue-description { color: inherit; white-space: pre-wrap; }
 .issue-contacts a { display:flex; gap:8px; align-items:center; color:var(--accent); }
 .issue-contacts svg { flex-shrink:0; }
 .issue-body textarea { width:100%; resize:vertical; margin-top:6px; }

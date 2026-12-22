@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, Phone, RefreshCw } from 'lucide-react';
 import { request } from '../core/api.js';
-import { PhotoDetails, PhotoImage } from './PromoterPhotosPage.jsx';
+import { DeletePhotoAction, PhotoCard, PhotoDetails } from './PromoterPhotosPage.jsx';
 
 const time = value => new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
 
-function IssueCard({issue, onView, onResolved}) {
+function IssueCard({issue, onView, onRemove}) {
   const {photo, mobile, email, resolution, resolvedAt} = issue;
   const [note,setNote] = useState('');
   const [busy,setBusy] = useState(false);
@@ -17,20 +17,15 @@ function IssueCard({issue, onView, onResolved}) {
     setBusy(true);
     try {
       await request('/admin/promoter-issues/'+photo.id+'/resolve','POST',{note:note.trim()});
-      onResolved(photo.id);
+      onRemove(photo);
     } catch (e) {
       setError(e.message || 'Could not resolve this issue.');
       setBusy(false);
     }
   }
-  return <article className="panel photo-card">
-    <button type="button" className="photo-preview" onClick={()=>onView(photo)} aria-label={'Open issue photo by '+photo.promoterName}>
-      <PhotoImage photo={photo} thumbnail />
-    </button>
-    <div className="photo-card-body issue-body">
-      <div><h2>{photo.promoterName}</h2><p>{photo.employeeCode} ? {photo.locationName || 'Unassigned'}</p>
-        <p>{time(photo.capturedAt)}</p></div>
-      <strong>{photo.note}</strong>
+  return <PhotoCard photo={photo} onView={onView}>
+    <div className="issue-body">
+      {photo.note && <p className="issue-description">{photo.note}</p>}
       <div className="issue-contacts">
         {mobile && <a href={'tel:'+mobile.replace(/[^+0-9]/g,'')}><Phone size={16}/>{mobile}</a>}
         {email && <a href={'mailto:'+encodeURIComponent(email).replace('%40','@')}><Mail size={16}/>{email}</a>}
@@ -44,8 +39,9 @@ function IssueCard({issue, onView, onResolved}) {
           {error && <p role="alert" className="error">{error}</p>}
           <button disabled={busy || !note.trim()}>{busy?'Saving...':'Mark resolved'}</button>
         </form>}
+      <DeletePhotoAction photo={photo} onDeleted={onRemove} disabled={busy} />
     </div>
-  </article>;
+  </PhotoCard>;
 }
 
 function IssueList({resolved}) {
@@ -71,15 +67,21 @@ function IssueList({resolved}) {
     return ()=>controller.abort();
   },[resolved,before]);
   const [cursor,setCursor] = useState('');
+  function removeIssue(photo) {
+    setRows(items => items.filter(item => item.photo.id !== photo.id));
+    setSelected(current => current?.id === photo.id ? null : current);
+  }
 
   return <>
-    {error && <p role="alert" className="error">{error}</p>}
-    {!loading && !rows.length && !error && !more && <p>No {resolved?'resolved':'open'} issues.</p>}
-    <div className="photo-grid issue-grid">{rows.map(issue=><IssueCard key={issue.photo.id} issue={issue}
-      onView={setSelected} onResolved={id=>setRows(items=>items.filter(item=>item.photo.id!==id))}/>)}</div>
-    {loading && <p role="status">Loading issues...</p>}
-    {more && !loading && !error && <button className="plain photo-more" onClick={()=>setBefore(cursor)}>Load more</button>}
-    {selected && <PhotoDetails photo={selected} onClose={()=>setSelected(null)}/>}
+    <section className="photo-gallery" aria-label="Issue reports" tabIndex={0}>
+      {error && <p role="alert" className="error">{error}</p>}
+      {!loading && !rows.length && !error && !more && <p className="photo-empty">No {resolved?'resolved':'open'} issues.</p>}
+      <div className="photo-grid issue-grid">{rows.map(issue=><IssueCard key={issue.photo.id} issue={issue}
+        onView={setSelected} onRemove={removeIssue}/>)}</div>
+      {loading && <p className="photo-empty" role="status">Loading issues…</p>}
+      {more && !loading && !error && <button type="button" className="plain photo-more" onClick={()=>setBefore(cursor)}>Load more</button>}
+    </section>
+    {selected && <PhotoDetails photo={selected} onClose={()=>setSelected(null)} onDeleted={removeIssue}/>}
   </>;
 }
 
