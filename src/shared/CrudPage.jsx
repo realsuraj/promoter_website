@@ -76,7 +76,7 @@ function saleTableValue(field, sale, productsById, showDetails) {
   }
 }
 
-export default function CrudPage({ config, onExportAccess, canEditSales = false }) {
+export default function CrudPage({ config, onExportAccess, canEditSales = false, startCreating = false }) {
   const isSales = config.resource === 'sales';
   const repo = useMemo(
     () => repository(config.resource),
@@ -287,6 +287,10 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
     setModal({ mode, row: draft });
     setError('');
   }
+
+  useEffect(() => {
+    if (startCreating && config.resource === 'promoters') open('new');
+  }, [startCreating, config.resource]);
 
   async function save(event) {
     event.preventDefault();

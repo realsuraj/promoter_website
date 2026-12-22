@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { request } from '../core/api.js';
+import { Pencil } from 'lucide-react';
+import { recordProductPhysicalCount, request } from '../core/api.js';
+import RowActions from '../shared/RowActions.jsx';
 import { todayKey } from './dashboardAnalysis.js';
 import { stockPeriod } from './stockPeriod.js';
+import { ProductImage } from './ProductTableCells.jsx';
+import { KioskStockDialog } from './InventoryPage.jsx';
+import { isProductAvailableAt } from './productPricing.js';
 
 const number = new Intl.NumberFormat('en-IN').format;
 const timestamp = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const signed = value => `${value > 0 ? '+' : ''}${number(value)}`;
 
-export default function DailyStockReconciliation({ locations, revision, managerView = false }) {
+export default function DailyStockReconciliation({ locations, products = [], revision, managerView = false, onCorrected }) {
   const today = todayKey();
   const [period, setPeriod] = useState({ from: today, to: today });
   const [mode, setMode] = useState('Daily');
@@ -21,6 +26,9 @@ export default function DailyStockReconciliation({ locations, revision, managerV
   const [report, setReport] = useState(null);
   const [search, setSearch] = useState('');
   const [varianceOnly, setVarianceOnly] = useState(false);
+  const [correction, setCorrection] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
   const locationId = locations.some(row => row.id === location) ? location : locations[0]?.id;
   const { from, to } = period;
   const valid = from && to && from <= to && to <= today && locationId;
@@ -40,13 +48,42 @@ export default function DailyStockReconciliation({ locations, revision, managerV
   const earlier = (data?.earlierSales || []).filter(matches);
   const rows = (data?.rows || []).filter(row => matches(row) &&
     (!varianceOnly || !!row.unexplainedDifference || !!row.countVariances || !!row.latestTally?.variance || !!row.tallyAdjustment));
+  const productsById = new Map(products.map(product => [product.id, product]));
+
+  function productCell(row) {
+    return <div className="catalog-identity"><ProductImage product={productsById.get(row.productId) || row} />
+      <div><strong>{row.name}</strong><small>{row.sku}</small></div></div>;
+  }
+
+  function actions(row) {
+    const product = productsById.get(row.productId);
+    const site = product?.locationStocks?.find(stock => stock.locationId === locationId);
+    return <RowActions label={`More actions for ${row.name}`} items={[
+      { label: 'Add correction', icon: Pencil, disabled: saving || !product || !isProductAvailableAt(product, locationId), onSelect: () => {
+        setMessage('');
+        setCorrection({ product, location: locations.find(store => store.id === locationId), stock: site?.stock ?? 0, missing: !site || site.recorded === false });
+      } },
+    ]} />;
+  }
+
+  async function saveCorrection(quantity, submissionId) {
+    setSaving(true);
+    try {
+      await recordProductPhysicalCount(correction.product, {
+        locationId: correction.location.id, expectedStock: correction.stock, quantity, submissionId,
+      });
+      setMessage(`Correction saved for ${correction.product.name} at ${correction.location.name}.`);
+      setCorrection(null);
+      onCorrected?.();
+    } finally {
+      setSaving(false);
+    }
+  }
   return <>
     <div className="dashboard-filter-fields inventory-review-tools">
-      <div className="dashboard-presets" role="group" aria-label="Reconciliation period">
-        {['Daily', 'Weekly', 'Monthly'].map(label => <button key={label} type="button"
-          aria-pressed={mode === label}
-          onClick={() => selectPeriod(label, anchor || today)}>{label}</button>)}
-      </div>
+      <label>Period<select value={mode} onChange={event => selectPeriod(event.target.value, anchor || today)}>
+        {['Daily', 'Weekly', 'Monthly'].map(label => <option key={label} value={label}>{label}</option>)}
+      </select></label>
       {mode === 'Monthly'
         ? <label>Month (IST)<input type="month" value={anchor.slice(0, 7)} max={today.slice(0, 7)}
             onChange={event => selectPeriod(mode, event.target.value ? event.target.value + '-01' : '')} /></label>
@@ -56,6 +93,7 @@ export default function DailyStockReconciliation({ locations, revision, managerV
       <label>Product or SKU<input value={search} placeholder="Search products" onChange={event => setSearch(event.target.value)} /></label>
       <label className="inventory-review-checkbox"><input type="checkbox" checked={varianceOnly} onChange={event => setVarianceOnly(event.target.checked)} />Variance only</label>
     </div>
+    {message && <p className="inventory-success" role="status">{message}</p>}
     {valid && <p className="dashboard-neutral" aria-live="polite">{from === to ? from : from + ' to ' + to} (IST)
       {to === today && ' · Through now'}{data?.available && ' · ' + number(rows.length) + ' products'}</p>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -64,7 +102,7 @@ export default function DailyStockReconciliation({ locations, revision, managerV
       <p className="dashboard-neutral">Only sales dated within this selection before {timestamp.format(new Date(data.trackingStartedAt))} IST are shown here. They are excluded from the calculation below to avoid deducting stock twice.</p>
       {earlier.length ? <div className="inventory-review-table inventory-reconciliation-table">
         <table aria-label="Sales before stock tracking"><thead><tr><th>Product / SKU</th><th>Units sold</th><th>Pieces in packs</th></tr></thead>
-          <tbody>{earlier.map(row => <tr key={row.productId}><td><strong>{row.name}</strong><small>{row.sku}</small></td>
+          <tbody>{earlier.map(row => <tr key={row.productId}><td>{productCell(row)}</td>
             <td>{number(row.units)}</td><td>{number(row.pieces)}</td></tr>)}</tbody>
           <tfoot><tr><th>Total</th><td>{number(earlier.reduce((n, r) => n + r.units, 0))}</td><td>{number(earlier.reduce((n, r) => n + r.pieces, 0))}</td></tr></tfoot>
         </table></div> : <p className="dashboard-empty">No matching confirmed sales before tracking in this selection.</p>}
@@ -73,20 +111,22 @@ export default function DailyStockReconciliation({ locations, revision, managerV
       <p className="dashboard-empty">Detailed tracking began {timestamp.format(new Date(data.trackingStartedAt))}. Opening stock and movements are unavailable for this period.</p> : <>
         {data.partial && <p className="dashboard-neutral">Tracking started at {timestamp.format(new Date(data.trackingStartedAt))}. Opening is the balance at that time, and movements are recorded from then onward.</p>}
         <div className="inventory-review-table inventory-reconciliation-table" role="region" aria-label="Stock reconciliation for selected range" tabIndex={0}>
-          <table><thead><tr><th>Product / SKU</th><th>{data.partial ? 'Opening at tracking start' : 'Opening stock'}</th><th>Stock in</th><th>Stock out (sales)</th><th>Closing stock</th><th>Net change</th><th>Other adjustments</th><th>Expected closing</th><th>Count corrections</th><th>Latest physical count</th><th>Latest count variance</th><th>Unexplained difference</th></tr></thead><tbody>
+          <table><thead><tr><th>Product / SKU</th><th>{data.partial ? 'Opening at tracking start' : 'Opening stock'}</th><th>Stock in</th><th>Stock out (sales)</th><th>Closing stock</th><th>Net change</th><th>Other adjustments</th><th>Expected closing</th><th>Count corrections</th><th>Latest physical count</th><th>Actions</th></tr></thead><tbody>
             {rows.map(row => row.recorded === false ? <tr key={row.productId}>
-              <td><strong>{row.name}</strong><small>{row.sku}</small></td><td colSpan={11}>No stock entered by the end of this period</td>
+              <td>{productCell(row)}</td><td colSpan={9}>No stock entered by the end of this period</td><td>{actions(row)}</td>
             </tr> : <tr key={row.productId}>
-              <td><strong>{row.name}</strong><small>{row.sku}</small></td><td>{number(row.opening)}</td><td>{number(row.inward)}</td><td>{number(row.salesOutward)}</td>
+              <td>{productCell(row)}</td><td>{number(row.opening)}</td><td>{number(row.inward)}</td><td>{number(row.salesOutward)}</td>
               <td><strong>{number(row.systemClosing)}</strong></td><td>{signed(row.systemClosing - row.opening)}</td>
               <td>{signed(row.reversals + row.adjustments)}</td><td><strong>{number(row.expectedClosing)}</strong></td><td className={row.tallyAdjustment ? 'inventory-review-low' : ''}>{signed(row.tallyAdjustment)}</td>
-              <td>{row.latestTally ? <><strong>{number(row.latestTally.physical)}</strong><small>Expected at count {number(row.latestTally.expected)}</small><small>{row.latestTally.actor} · {timestamp.format(new Date(row.latestTally.at))}</small><small>{number(row.countEvents ?? 1)} counts · {number(row.countVariances ?? (row.latestTally.variance ? 1 : 0))} with variance</small></> : 'Not counted'}</td>
-              <td className={row.latestTally?.variance ? 'inventory-review-low' : ''}>{row.latestTally ? signed(row.latestTally.variance) : '—'}</td><td className={row.unexplainedDifference ? 'inventory-review-low' : ''}>{signed(row.unexplainedDifference)}</td>
+              <td>{row.latestTally ? <strong>{number(row.latestTally.physical)}</strong> : 'Not counted'}</td>
+              <td>{actions(row)}</td>
             </tr>)}
-            {!rows.length && <tr><td className="empty" colSpan={12}>No products match the filters.</td></tr>}
+            {!rows.length && <tr><td className="empty" colSpan={11}>No products match the filters.</td></tr>}
           </tbody></table>
         </div>
         <p className="dashboard-neutral">Stock in includes transfers to this store and increases entered manually. Offline sales reduce stock when imported. A physical count corrects only the difference from the recorded balance.</p>
       </>}
+    {correction && <KioskStockDialog action={correction} location={correction.location} correctionOnly busy={saving}
+      onClose={() => setCorrection(null)} onSave={saveCorrection} />}
   </>;
 }

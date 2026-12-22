@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ImageOff, Link2, X } from 'lucide-react';
 import { formatPrice, productRole } from './productPricing.js';
 
-function ProductImage({ product }) {
+export function ProductImage({ product }) {
   const [failedUrl, setFailedUrl] = useState(null);
   return product.imageUrl && failedUrl !== product.imageUrl
     ? <img className="catalog-image" src={product.imageUrl} alt="" loading="lazy" onError={() => setFailedUrl(product.imageUrl)} />

@@ -534,6 +534,8 @@ th .sort { min-height: auto; padding: 0; background: transparent; color: inherit
 .inventory-toolbar select { min-width: min(200px, 100%); }
 .inventory-summary { display: flex; align-items: center; gap: 7px; color: var(--muted); margin-left: 10px; }
 .inventory-panel td input[type=number] { width: 130px; }
+.inventory-panel .inventory-image-column { width: 1%; text-align: center; }
+.inventory-panel .inventory-image-column .catalog-image { width: 44px; height: 44px; margin-inline: auto; }
 .inventory-success { padding: 10px 14px; background: var(--mint); color: var(--mint-ink); margin: 10px; border: 1px solid var(--line); border-radius: 9px; }
 @media(max-width:760px) {
   .inventory-toolbar .location-picker { align-items: flex-start; flex-direction: column; width: 100%; }

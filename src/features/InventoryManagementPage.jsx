@@ -108,7 +108,8 @@ export default function InventoryManagementPage({ managerView = false }) {
             <button type="button" key={key} aria-pressed={view === key} onClick={() => { setView(key); setStockPage(0); }}>{label}</button>)}
         </div>
       </header>
-      {view === 'kiosk' ? <DailyStockReconciliation locations={snapshot?.locations || []} revision={revision} managerView={managerView} /> : <>
+      {view === 'kiosk' ? <DailyStockReconciliation locations={snapshot?.locations || []} products={snapshot?.products || []}
+        revision={revision} managerView={managerView} onCorrected={refresh} /> : <>
       <p className="dashboard-neutral">{officeOnly ? 'Current back-office stock' : 'Current balances across both stock sources'}</p>
       <div className="dashboard-filter-fields inventory-review-tools">
         <label>Store name<select value={location} onChange={event => { setLocation(event.target.value); setStockPage(0); }}><option value="">All stores</option>{snapshot?.locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>

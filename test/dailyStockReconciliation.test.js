@@ -33,7 +33,7 @@ test('daily reconciliation renders before the inventory snapshot and report load
     assert.match(renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [], revision: 0, period, setPeriod: () => {} })), /Select a store and valid date/);
     const initial = renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [{ id: 'kiosk', name: 'Kiosk A' }], revision: 1, period, setPeriod: () => {} }));
     assert.match(initial, /Loading reconciliation/);
-    assert.match(initial, /aria-pressed="true">Daily/);
+    assert.match(initial, /<option value="Daily" selected="">Daily<\/option>/);
     assert.match(initial, /Weekly/);
     assert.match(initial, /Monthly/);
     const { default: InventoryManagementPage, stockRows } = await server.ssrLoadModule('/src/features/InventoryManagementPage.jsx');

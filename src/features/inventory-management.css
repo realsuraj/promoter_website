@@ -17,6 +17,9 @@
 .inventory-review .stock-view-heading { align-items: center; flex-wrap: wrap; }
 .inventory-reconciliation-table td:first-child { position: sticky; left: 0; background: var(--surface); }
 .inventory-reconciliation-table th:first-child { left: 0; z-index: 2; }
+.inventory-reconciliation-table .catalog-identity { gap: 10px; }
+.inventory-reconciliation-table .catalog-image { width: 44px; height: 44px; }
+.inventory-reconciliation-table :is(th, td):last-child { text-align: center; }
 .manager-dashboard-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .manager-dashboard-actions a { display: inline-flex; align-items: center; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 12px; }
 .manager-dashboard-actions a:hover { background: var(--row-hover); }
