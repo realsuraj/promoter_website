@@ -296,34 +296,35 @@ export function analyzeStock(products, kiosk, closing = null, locationIds = null
     missing: rows.filter(row => row.status === 'missing').length };
 }
 
-export function lowStockProducts(products, { kiosk, locationIds, closing, officeStocks }) {
-  let low;
+export function inventoryProductStock(products, { kiosk, locationIds, closing, officeStocks }) {
+  let balances;
   if (officeStocks == null) {
-    low = analyzeStock(products, kiosk, closing, locationIds).rows
-      .filter(row => row.status === 'out' || row.status === 'low');
+    balances = analyzeStock(products, kiosk, closing, locationIds).balances
+      .filter(row => row.stock != null)
+      .map(row => ({ ...row, low: row.status === 'out' || row.status === 'low' }));
   } else {
     const office = new Map(officeStocks.map(row => [JSON.stringify([row.productId, row.locationId]), row]));
-    low = products.flatMap(product => {
+    balances = products.flatMap(product => {
       const minimum = numeric(product.backOfficeMinimumStock);
       const size = numeric(product.unitsPerBox);
-      if (statusOf(product) !== 'ACTIVE' || minimum <= 0 || (size <= 0 && productRole(product) !== 'CHILD')) return [];
+      if (statusOf(product) !== 'ACTIVE' || (size <= 0 && productRole(product) !== 'CHILD')) return [];
       return (product.locationStocks || []).flatMap(site => {
         if (!withinKiosk(site.locationId, kiosk) || (locationIds && !locationIds.has(site.locationId))) return [];
         const balance = office.get(JSON.stringify([product.id, site.locationId]));
         const stock = BigInt(balance?.boxes ?? 0) * BigInt(size) + BigInt(balance?.pcs ?? balance?.looseMinis ?? 0);
-        return stock <= BigInt(minimum)
-          ? [{ id: JSON.stringify([product.id, site.locationId]), productId: product.id, name: product.name,
-            detail: product.sku, kiosk: site.locationName, stock, minimum }]
-          : [];
+        return [{ id: JSON.stringify([product.id, site.locationId]), productId: product.id, name: product.name,
+          detail: product.sku, kiosk: site.locationName, stock, minimum,
+          low: stock === 0n || (minimum > 0 && stock <= BigInt(minimum)) }];
       });
     });
   }
   const byProduct = new Map();
-  for (const row of low) {
+  for (const row of balances) {
     if (!byProduct.has(row.productId)) byProduct.set(row.productId,
-      { id: row.productId, name: row.name, detail: row.detail, value: 0, balances: [] });
+      { id: row.productId, name: row.name, detail: row.detail, value: 0, low: false, balances: [] });
     const product = byProduct.get(row.productId);
     product.value += Number(row.stock);
+    product.low ||= row.low;
     product.balances.push(row);
   }
   return [...byProduct.values()];

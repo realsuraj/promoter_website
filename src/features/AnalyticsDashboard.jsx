@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { repository, request } from '../core/api.js';
 import { BUSINESS_ZONE } from '../core/businessTime.js';
-import { analyzePresence, analyzeSales, analyzeProductTrend, productPerformancePacks, dashboardLocationScope, lowStockProducts, dayDate, MAX_REPORT_DAYS, offsetDate, prepareDashboardSales, rangeLength, todayKey, UNASSIGNED } from './dashboardAnalysis.js';
+import { analyzePresence, analyzeSales, analyzeProductTrend, productPerformancePacks, dashboardLocationScope, inventoryProductStock, dayDate, MAX_REPORT_DAYS, offsetDate, prepareDashboardSales, rangeLength, todayKey, UNASSIGNED } from './dashboardAnalysis.js';
 import { ShareChart, Timeline } from './DashboardCharts.jsx';
 import { dashboardChartColor } from './dashboardChartColors.js';
 import KioskPresenceCharts from './KioskPresenceCharts.jsx';
@@ -271,53 +271,61 @@ function TopLocationSales({ kiosks, onSelect }) {
   </DashboardPanel>;
 }
 
-function LowStockChart({ products, kiosk, locationIds, cutoff, revision, loading }) {
+function LowStockChart({ products, kiosk, locationIds, revision, loading }) {
   const [source, setSource] = useState('kiosk');
+  const [warningsOnly, setWarningsOnly] = useState(false);
   const [result, setResult] = useState(null);
   const office = source === 'office';
-  const historical = cutoff && cutoff < todayKey();
-  const path = cutoff && (office ? '/admin/inventory-dashboard/snapshot' :
-    historical ? '/admin/kiosk-stock-closing?' + new URLSearchParams({ date: cutoff }) : null);
   useEffect(() => {
-    if (!path) return;
+    if (!office) return;
     const controller = new AbortController();
-    request(path, 'GET', undefined, true, { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setResult({ path, revision, data }); })
-      .catch(() => { if (!controller.signal.aborted) setResult({ path, revision, error: true }); });
+    request('/admin/inventory-dashboard/snapshot', 'GET', undefined, true, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setResult({ revision, data }); })
+      .catch(() => { if (!controller.signal.aborted) setResult({ revision, error: true }); });
     return () => controller.abort();
-  }, [path, revision]);
-  const current = result?.path === path && result?.revision === revision ? result : null;
-  const rows = useMemo(() => products && cutoff && (!path || current?.data)
-    ? lowStockProducts(products, { kiosk, locationIds, closing: !office && historical ? current.data : null,
-      officeStocks: office ? current.data.office.stocks : null })
-    : null, [products, cutoff, path, current, kiosk, locationIds, office, historical]);
-  const subtitle = office ? 'Current back-office stock' : historical ? 'Kiosk stock at close on ' + date(cutoff) + ' (IST)' : 'Current kiosk stock';
+  }, [office, revision]);
+  const current = office && result?.revision === revision ? result : null;
+  const stockProducts = office ? current?.data?.products : products;
+  const officeStocks = current?.data?.office.stocks;
+  const rows = useMemo(() => stockProducts
+    ? inventoryProductStock(stockProducts, { kiosk, locationIds, officeStocks })
+    : null, [stockProducts, kiosk, locationIds, officeStocks]);
+  const subtitle = office ? 'Current back-office inventory' : 'Current kiosk inventory';
   const soldOut = rows?.filter(row => row.value === 0) ?? [];
+  const available = rows?.filter(row => row.value > 0) ?? [];
+  const chartRows = warningsOnly ? available.filter(row => row.low)
+    : available.sort((a, b) => a.value - b.value || a.name.localeCompare(b.name)).slice(0, 5);
   return <DashboardPanel title="Low stock by product" subtitle={subtitle} link={office ? '#inventory-back-office' : '#inventory-kiosk'} linkLabel="Inventory">
     <div className="dashboard-filter-fields dashboard-chart-tools">
       <label>Stock source<select value={source} onChange={event => setSource(event.target.value)}>
         <option value="kiosk">Kiosk</option><option value="office">Back office</option>
       </select></label>
+      <label className="dashboard-stock-warning-toggle">
+        <input type="checkbox" checked={warningsOnly} onChange={event => setWarningsOnly(event.target.checked)} />
+        Below minimum only
+      </label>
     </div>
-    {!cutoff ? <Empty>Select a valid reporting period.</Empty>
-      : current?.error ? <Empty>Stock data is unavailable. Use Refresh to retry.</Empty>
+    {current?.error ? <Empty>Stock data is unavailable. Use Refresh to retry.</Empty>
       : rows ? <>
-        {rows.some(row => row.value > 0) && <ShareChart key={source + '/' + cutoff + '/' + kiosk + '/' + JSON.stringify(locationIds && [...locationIds])}
-          rows={rows} format={count} label="Remaining quantity for low-stock products" totalLabel="units remaining"
-          empty="No low-stock products in this selection."
+        {chartRows.length > 0 && <>
+        {!warningsOnly && <p className="dashboard-chart-detail">Up to five products with the fewest units remaining.</p>}
+        <ShareChart key={source + '/' + warningsOnly + '/' + kiosk + '/' + JSON.stringify(locationIds && [...locationIds])}
+          rows={chartRows} format={count} label="Remaining inventory by product" totalLabel="units remaining"
           renderDetail={row => <ul className="dashboard-share-members">
             {row.balances.map(balance => <li key={balance.id}><span>{balance.kiosk}</span>
               <strong>{count(balance.stock)} remaining · Minimum {count(balance.minimum)}</strong></li>)}
-          </ul>} />}
+          </ul>} />
+        </>}
         {soldOut.length > 0 && <div className="dashboard-chart-detail">
           <strong>Out of stock</strong>
           <ul className="dashboard-share-members">{soldOut.map(row => <li key={row.id}>
             <span>{row.name}</span><strong>0 remaining</strong>
           </li>)}</ul>
         </div>}
-        {!rows.length && <Empty>No low-stock products in this selection.</Empty>}
+        {!rows.length ? <Empty>No inventory balances recorded in this selection.</Empty>
+          : warningsOnly && !chartRows.length && !soldOut.length && <Empty>No stock warnings in this selection.</Empty>}
       </>
-      : <Empty>{loading || (path && !current) ? 'Loading stock…' : 'Stock data is unavailable.'}</Empty>}
+      : <Empty>{loading || (office && !current) ? 'Loading stock…' : 'Stock data is unavailable.'}</Empty>}
   </DashboardPanel>;
 }
 
@@ -411,8 +419,11 @@ export default function AnalyticsDashboard({ revision }) {
 
   const { grouping } = preferences;
   const lastSevenDays = period.preset === 7;
+  const oneDay = period.preset === 1 || period.singleDay === true;
   const salesGrouping = grouping;
   const today = todayKey();
+  const recentDays = oneDay ? Array.from({ length: 14 }, (_, index) => offsetDate(today, -index)) : [];
+  if (oneDay && period.from && !recentDays.includes(period.from)) recentDays.push(period.from);
   const length = rangeLength(period.from, period.to);
   const valid = length >= 1 && length <= MAX_REPORT_DAYS && period.to <= today;
   const scopedPeriod = useMemo(() => ({ ...period, grouping }), [period, grouping]);
@@ -454,6 +465,7 @@ export default function AnalyticsDashboard({ revision }) {
   const scope = [period.from, period.to, kiosk, promoterId, grouping].join('/');
   const periodLabel = valid ? range(period.from, period.to) + ' · IST' : '';
   const selectRange = (from, to) => setPeriod({ from, to, preset: null });
+  const selectDay = day => setPeriod({ from: day, to: day, preset: day === today ? 1 : null, singleDay: true });
   const setOption = (key, value) => setPreferences(current => ({ ...current, [key]: value }));
   const salesEmpty = !valid ? 'Select a valid reporting period.' : loading ? 'Loading sales…' : 'Sales data is unavailable.';
   const locationsStatus = locationScope ? (promoterId ? 'Locations for selected promoter' : 'Registered locations in selection') : loading ? 'Loading locations…' : 'Location data is unavailable.';
@@ -461,7 +473,7 @@ export default function AnalyticsDashboard({ revision }) {
     ? 'Attendance is unavailable. Use Refresh to try again.' : 'Loading attendance…';
   const salesWidget = (title, content) => stats ? content : <DashboardPanel title={title}><Empty>{salesEmpty}</Empty></DashboardPanel>;
   const panels = {
-    sales: salesWidget('Sales trend', <SalesTrend key={[period.from, period.to, kiosk, promoterId, salesGrouping].join('/')} stats={stats} showZeroDays={lastSevenDays}
+    sales: salesWidget('Sales trend', <SalesTrend key={[period.from, period.to, kiosk, promoterId, salesGrouping].join('/')} stats={stats} showZeroDays={lastSevenDays || oneDay}
       onDrill={selectRange} />),
     presence: <DashboardPanel title="Promoter sales" subtitle={periodLabel} link="#sales" linkLabel="Sales">
       {stats ? <PromoterSales key={scope} stats={stats} onPromoter={setPromoterId} promoterId={promoterId} colorFor={id => promoterColors.get(id)} />
@@ -476,7 +488,7 @@ export default function AnalyticsDashboard({ revision }) {
       {stats ? <UnitsSold key={scope} stats={stats} /> : <Empty>{salesEmpty}</Empty>}
     </DashboardPanel>,
     lowStock: <LowStockChart products={data.products} kiosk={kiosk} locationIds={locationScope}
-      cutoff={valid ? period.to : null} revision={refresh} loading={loading} />,
+      revision={refresh} loading={loading} />,
   };
 
   return <div className="analysis-dashboard" aria-busy={loading}>
@@ -492,12 +504,18 @@ export default function AnalyticsDashboard({ revision }) {
     <section className="panel dashboard-filters" aria-label="Dashboard filters">
       <div className="dashboard-presets" role="group" aria-label="Reporting period">
         <CalendarDays size={17} aria-hidden="true" />
-        {[1, 7, 30, 90].map(days => <button type="button" key={days} aria-pressed={period.preset === days}
-          onClick={() => setPeriod(presetRange(days))}>{days === 1 ? 'Today' : 'Last ' + days + ' days'}</button>)}
+        <button type="button" aria-pressed={oneDay} onClick={() => { if (!oneDay) setPeriod(presetRange(1)); }}>One day</button>
+        {[7, 30, 90].map(days => <button type="button" key={days} aria-pressed={period.preset === days}
+          onClick={() => setPeriod(presetRange(days))}>Last {days} days</button>)}
       </div>
       <div className="dashboard-filter-fields">
-        <label>From<input type="date" value={period.from} max={today} onChange={event => selectRange(event.target.value, period.to)} /></label>
-        <label>To<input type="date" value={period.to} max={today} onChange={event => selectRange(period.from, event.target.value)} /></label>
+        {oneDay && <label>Reporting day<select value={period.from} onChange={event => selectDay(event.target.value)}>
+          {!period.from && <option value="" disabled>Select a day</option>}
+          {recentDays.map(day => <option key={day} value={day}>{day === today ? 'Today · ' + date(day) : date(day)}</option>)}
+        </select></label>}
+        <label>From<input type="date" value={period.from} max={today}
+          onChange={event => oneDay ? selectDay(event.target.value) : selectRange(event.target.value, period.to)} /></label>
+        {!oneDay && <label>To<input type="date" value={period.to} max={today} onChange={event => selectRange(period.from, event.target.value)} /></label>}
         <label><span><MapPin size={13} aria-hidden="true" /> Kiosk</span><select aria-label="Kiosk" value={kiosk} onChange={event => setKiosk(event.target.value)}>
           <option value="">All kiosks</option>
           {kiosk && !kioskOptions.some(([id]) => id === kiosk) && <option value={kiosk}>{kiosk}</option>}

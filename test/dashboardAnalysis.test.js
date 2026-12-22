@@ -1,21 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { saleDateKey, saleTimeKey } from '../src/core/businessTime.js';
-import { analyzePresence, analyzeSales, analyzeStock, analyzeStockHistory, analyzeUnitsSold, analyzeProductTrend, productPerformancePacks, dashboardLocationScope, lowStockProducts, dayDate, latestProductSaleDate, offsetDate, prepareDashboardSales, rangeLength, shareBreakdown } from '../src/features/dashboardAnalysis.js';
+import { analyzePresence, analyzeSales, analyzeStock, analyzeStockHistory, analyzeUnitsSold, analyzeProductTrend, productPerformancePacks, dashboardLocationScope, inventoryProductStock, dayDate, latestProductSaleDate, offsetDate, prepareDashboardSales, rangeLength, shareBreakdown } from '../src/features/dashboardAnalysis.js';
 
-test('low-stock pie totals remaining quantity at low-stock locations and retains recorded zeros', () => {
+test('inventory pie totals available quantity and identifies low stock and recorded zeros', () => {
   const products = [{ id: 'p', name: 'Mini', role: 'CHILD', status: 'Active', unitsPerBox: 10,
     minimumStock: 5, backOfficeMinimumStock: 15, locationStocks: [
       { locationId: 'a', stock: 4 }, { locationId: 'b', stock: 0, recorded: false }, { locationId: 'c', stock: 6 },
       { locationId: 'd', stock: 3 }, { locationId: 'e', stock: 0, recorded: true },
     ] }];
-  assert.equal(lowStockProducts(products, {})[0].value, 7);
-  assert.equal(lowStockProducts(products, { kiosk: 'e' })[0].value, 0);
-  assert.equal(lowStockProducts(products, { kiosk: 'b' }).length, 0);
+  const [total] = inventoryProductStock(products, {});
+  assert.equal(total.value, 13);
+  assert.equal(total.low, true);
+  assert.equal(inventoryProductStock(products, { kiosk: 'e' })[0].value, 0);
+  assert.equal(inventoryProductStock(products, { kiosk: 'b' }).length, 0);
+  const [withoutMinimum] = inventoryProductStock([{ ...products[0], minimumStock: 0 }], { kiosk: 'c' });
+  assert.equal(withoutMinimum.value, 6);
+  assert.equal(withoutMinimum.low, false);
   const officeStocks = [{ productId: 'p', locationId: 'a', boxes: 1, pcs: 5 },
     { productId: 'p', locationId: 'b', boxes: 1, pcs: 6 }];
-  const [office] = lowStockProducts(products, { officeStocks, locationIds: new Set(['a', 'b']) });
-  assert.equal(office.value, 15);
+  const [office] = inventoryProductStock(products, { officeStocks, locationIds: new Set(['a', 'b']) });
+  assert.equal(office.value, 31);
+  assert.equal(office.low, true);
   assert.equal(office.balances[0].stock, 15n);
 });
 
