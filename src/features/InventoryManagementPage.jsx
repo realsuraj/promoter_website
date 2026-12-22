@@ -99,31 +99,32 @@ export default function InventoryManagementPage({ managerView = false }) {
     {snapshotError && <p className="error" role="alert">Stock snapshot unavailable. {snapshotError}</p>}
     {activityError && <p className="error" role="alert">Activity comparison unavailable. {activityError}</p>}
     {managerView && <div className="manager-dashboard-actions">
-      <a href="#inventory-back-office">Manage back-office inventory</a><a href="#inventory-kiosk">Manage kiosk inventory</a><a href="#products">Manage products</a>
+      <a href="#inventory-back-office">Manage back-office inventory</a><a href="#inventory-kiosk">Manage store inventory</a><a href="#products">Manage products</a>
     </div>}
     <section className="panel dashboard-panel inventory-review-section">
       <header className="dashboard-panel-heading stock-view-heading"><h2>Stock management</h2>
         <div className="dashboard-presets" role="group" aria-label="Stock view">
-          {Object.entries({ kiosk: 'Kiosk · Pcs', office: 'Back office · Cartons & pcs', combined: 'Combined stock' }).map(([key, label]) =>
+          {Object.entries({ kiosk: 'Store · Pcs', office: 'Back office · Cartons & pcs', combined: 'Combined stock' }).map(([key, label]) =>
             <button type="button" key={key} aria-pressed={view === key} onClick={() => { setView(key); setStockPage(0); }}>{label}</button>)}
         </div>
       </header>
-      {view === 'kiosk' ? <DailyStockReconciliation locations={snapshot?.locations || []} revision={revision} managerView={managerView} /> : <>
+      {view === 'kiosk' ? <DailyStockReconciliation locations={snapshot?.locations || []} products={snapshot?.products || []}
+        revision={revision} managerView={managerView} onCorrected={refresh} /> : <>
       <p className="dashboard-neutral">{officeOnly ? 'Current back-office stock' : 'Current balances across both stock sources'}</p>
       <div className="dashboard-filter-fields inventory-review-tools">
-        <label>Location<select value={location} onChange={event => { setLocation(event.target.value); setStockPage(0); }}><option value="">All locations</option>{snapshot?.locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+        <label>Store name<select value={location} onChange={event => { setLocation(event.target.value); setStockPage(0); }}><option value="">All stores</option>{snapshot?.locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
         <label>Product or SKU<input value={search} onChange={event => { setSearch(event.target.value); setStockPage(0); }} placeholder="Search products" /></label>
         <label className="inventory-review-checkbox"><input type="checkbox" checked={lowOnly} onChange={event => { setLowOnly(event.target.checked); setStockPage(0); }} />Low stock only</label>
       </div>
-      {snapshot?.office.unassignedBoxes > 0 && <p className="error">{number(snapshot.office.unassignedBoxes)} legacy cartons have no location and are excluded from comparisons.</p>}
-      <div className="inventory-review-table" role="region" aria-label="Current stock comparison" tabIndex={0}><table><thead><tr><th>Product / SKU</th><th>Location</th><th>Cartons</th><th>Pcs outside cartons</th><th>Back-office total (pcs)</th>{!officeOnly && <><th>Kiosk (pcs)</th><th>Combined (pcs)</th></>}<th>Status</th></tr></thead><tbody>
+      {snapshot?.office.unassignedBoxes > 0 && <p className="error">{number(snapshot.office.unassignedBoxes)} legacy cartons have no assigned store and are excluded from comparisons.</p>}
+      <div className="inventory-review-table" role="region" aria-label="Current stock comparison" tabIndex={0}><table><thead><tr><th>Product / SKU</th><th>Store name</th><th>Cartons</th><th>Pcs outside cartons</th><th>Back-office total (pcs)</th>{!officeOnly && <><th>Store (pcs)</th><th>Combined (pcs)</th></>}<th>Status</th></tr></thead><tbody>
         {visibleRows.slice(currentPage * 25, (currentPage + 1) * 25).map(row => <tr key={row.id}>
           <td><strong>{row.product.name}</strong><small>{row.product.sku} · {row.product.role === 'CHILD' ? 'Minis' : 'Units'}</small></td><td>{row.site.locationName}</td>
           <td>{row.product.unitsPerBox > 0 ? number(row.boxes) : '—'}{row.product.unitsPerBox > 0 && <small>{number(row.product.unitsPerBox)} per carton</small>}</td><td>{row.officeAvailable ? number(row.pcs) : '—'}</td>
           <td>{row.officeAvailable ? <Balance amount={row.backOffice} minimum={row.officeMinimum} low={row.officeLow} /> : '—'}</td>
           {!officeOnly && <><td><Balance amount={row.kiosk} minimum={row.kioskMinimum} low={row.kioskLow} /></td><td><Balance amount={row.total} minimum={row.product.totalMinimumStock} low={row.totalLow} /></td></>}
           <td><span className={'inventory-review-tag ' + (isLow(row) ? 'inventory-review-low' : '')}>{officeOnly ? !row.officeAvailable ? 'Unavailable' : row.backOffice === 0n ? 'Empty' : row.officeLow ? 'Low stock' : 'No alert'
-            : row.kiosk == null ? 'Kiosk stock not entered' : row.kiosk === 0n ? 'Kiosk empty' : row.low ? 'Low stock' : 'No alert'}</span></td>
+            : row.kiosk == null ? 'Store stock not entered' : row.kiosk === 0n ? 'Store empty' : row.low ? 'Low stock' : 'No alert'}</span></td>
         </tr>)}
         {!visibleRows.length && <tr><td colSpan={officeOnly ? 6 : 8} className="empty">{loading ? 'Loading stock…' : 'No balances match the filters.'}</td></tr>}
       </tbody></table></div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Boxes, BriefcaseBusiness, CalendarCheck, ChevronDown, ClipboardCheck, ContactRound,
+  Boxes, BriefcaseBusiness, CalendarCheck, ChevronDown, ClipboardCheck,
   DatabaseBackup, Eye, EyeOff, FileChartColumn, History, Images, LayoutDashboard, Lock,
   LogOut, MapPin, MessageSquareWarning, Moon, Package, PanelLeftClose, PanelLeftOpen,
   ReceiptIndianRupee, Route, Settings, ShieldCheck, SlidersHorizontal, Store, Sun,
@@ -23,7 +23,7 @@ import EventManagementPage from '../features/EventManagementPage.jsx';
 import BackupPage from '../features/BackupPage.jsx';
 import SettingsPage from '../features/SettingsPage.jsx';
 import FinancePage from '../features/FinancePage.jsx';
-import { FinanceDashboard, FieldOpsDashboard } from '../features/WorkspaceDashboards.jsx';
+import { FieldOpsDashboard } from '../features/WorkspaceDashboards.jsx';
 import { businessDateKey } from '../core/businessTime.js';
 import { titles as trackers } from '../features/fieldCalendar.js';
 import useTheme from './useTheme.js';
@@ -33,8 +33,10 @@ const inventoryViews = { inventory: 'back-office', 'inventory-back-office': 'bac
 const compactSidebarQuery = '(max-width: 760px)';
 const superAdminPages = ['users', 'field-users', 'admins', 'events', 'backup', 'settings', 'inventory-management'];
 const FieldTrackers = React.lazy(() => import('../features/FieldTrackers.jsx'));
-const financePages = ['finance-dashboard', 'finance'];
+const financePages = ['finance', 'finance-dashboard'];
 const fieldPages = ['field-dashboard', ...Object.keys(trackers)];
+const sharedPages = ['admins', 'settings', 'events', 'backup', 'users', 'field-users'];
+const workspaceForPage = page => fieldPages.includes(page) || page === 'field-users' ? 'field_ops' : financePages.includes(page) ? 'finance' : 'operations';
 const employerSections = [
   ['presence', 'Attendance', CalendarCheck],
   ['promoters', 'Promoters', UsersRound],
@@ -85,9 +87,9 @@ function InventoryMenu({ view, collapsed }) {
         className={view === 'back-office' ? 'active' : ''} onClick={() => { if (collapsed) setExpanded(false); }}>
         <Warehouse aria-hidden="true" /><span>Back-office inventory</span>
       </a>
-      <a href="#inventory-kiosk" title="Kiosk inventory" aria-current={view === 'kiosk' ? 'page' : undefined}
+      <a href="#inventory-kiosk" title="Store inventory" aria-current={view === 'kiosk' ? 'page' : undefined}
         className={view === 'kiosk' ? 'active' : ''} onClick={() => { if (collapsed) setExpanded(false); }}>
-        <Store aria-hidden="true" /><span>Kiosk inventory</span>
+        <Store aria-hidden="true" /><span>Store inventory</span>
       </a>
     </div>
   </div>;
@@ -122,7 +124,7 @@ function Login({ onLogin, themeSwitch }) {
       </div>
       <div className="loginbody">
         <h1>Administrator sign in</h1>
-        <p>Sign in to manage kiosk operations.</p>
+        <p>Sign in to your Operations, Finance or Field Ops workspace.</p>
         <form onSubmit={submit}>
           <label>Username<div className="inputicon"><UserCircle /><input autoComplete="username" required
             value={username} onChange={event => setUsername(event.target.value)} placeholder="Enter username" /></div></label>
@@ -146,6 +148,8 @@ export default function App() {
   const [sessionError, setSessionError] = useState('');
   const [sessionAttempt, setSessionAttempt] = useState(0);
   const [active, setActive] = useState('dashboard');
+  const [activeWorkspace, setActiveWorkspace] = useState('operations');
+  const [createPromoter, setCreatePromoter] = useState(false);
   const [fieldYear, setFieldYear] = useState(() => Number(businessDateKey().slice(0,4)));
   const [collapsed, setCollapsed] = useState(() => window.matchMedia(compactSidebarQuery).matches);
   const [revision, setRevision] = useState(0);
@@ -168,8 +172,10 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       const hash = location.hash.slice(1);
-      const key = hash === 'promoter-breaks' ? 'presence' : hash;
-      if (hash !== key) window.history.replaceState(null, '', '#presence');
+      const key = hash === 'promoter-breaks' ? 'presence' : hash === 'promoters-new' ? 'promoters' : hash;
+      if (hash === 'promoter-breaks') window.history.replaceState(null, '', '#presence');
+      setCreatePromoter(hash === 'promoters-new');
+      if (!sharedPages.includes(key) || key === 'field-users') setActiveWorkspace(workspaceForPage(key));
       setActive(superAdminPages.includes(key) || fieldPages.includes(key) || financePages.includes(key) || key === 'promoter-issues' || key === 'promoter-photos' || Object.hasOwn(inventoryViews, key) || Object.hasOwn(modules, key) ? key : 'dashboard');
     };
     sync(); window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync);
@@ -187,10 +193,8 @@ export default function App() {
   const themeSwitch = <ThemeSwitch theme={theme} toggleTheme={toggleTheme} />;
   if (!user) return <Login onLogin={account => {
     setUser(account);
-    if (['PROMOTER_MANAGER', 'INVENTORY_MANAGER'].includes(account.role)) {
-      setActive('dashboard');
-      window.location.hash = 'dashboard';
-    }
+    const landing = { FINANCE: 'finance', ASM: 'field-dashboard', HO: 'field-dashboard', BRAND_MANAGER: 'visibility', PROMOTER_MANAGER: 'dashboard', INVENTORY_MANAGER: 'dashboard' }[account.role];
+    if (landing) { setActive(landing); setActiveWorkspace(workspaceForPage(landing)); window.location.hash = landing; }
   }} themeSwitch={themeSwitch} />;
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
   const isPromoterManager = user.role === 'PROMOTER_MANAGER';
@@ -204,13 +208,13 @@ export default function App() {
   const managerPages = isBrandManager ? ['visibility'] : isAsm || isHo ? fieldPages : isFinance ? financePages : isPromoterManager ? ['dashboard', 'promoters', 'presence', 'promoter-photos','promoter-issues'] :
     isInventoryManager ? ['dashboard', 'inventory-back-office', 'inventory-kiosk', 'inventory', 'products'] : null;
   const page = managerPages ? (managerPages.includes(active) ? active : managerPages[0]) :
-    ((superAdminPages.includes(active) && !isSuperAdmin) || (active === 'finance' && !canUseFinance)) ? 'dashboard' : active;
+    ((superAdminPages.includes(active) && !isSuperAdmin) || (financePages.includes(active) && !canUseFinance)) ? 'dashboard' : active;
   const inventoryView = inventoryViews[page];
   const employerPage = employerSections.some(([value]) => value === page);
   const settingsPage = settingsSections.some(([value]) => value === page);
   const employerNavigation = <SectionNavigation label="Employer sections" page={page} sections={employerSections} />;
   const settingsNavigation = <SectionNavigation label="Settings sections" page={page} sections={settingsSections} />;
-  const workspace = (fieldPages.includes(page) || page === 'field-users') ? 'field_ops' : financePages.includes(page) ? 'finance' : 'operations';
+  const workspace = isSuperAdmin && sharedPages.includes(page) ? activeWorkspace : workspaceForPage(page);
   const WorkspaceIcon = workspace === 'field_ops' ? MapPin : workspace === 'finance' ? ChartNoAxesCombined : LayoutDashboard;
   const imported = () => setRevision(value => value + 1);
   const sidebarAction = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
@@ -227,7 +231,7 @@ export default function App() {
         <span>Workspace</span>
         <WorkspaceIcon aria-hidden="true"/>
         <select aria-label="Workspace" value={workspace} onChange={event=>{
-          window.location.hash = { operations:'dashboard', finance:'finance-dashboard', field_ops:'field-dashboard' }[event.target.value];
+          window.location.hash = { operations:'dashboard', finance:'finance', field_ops:'field-dashboard' }[event.target.value];
           if (window.matchMedia(compactSidebarQuery).matches) setCollapsed(true);
         }}>
           <option value="operations">Operations</option>
@@ -239,15 +243,13 @@ export default function App() {
         if (event.target.closest('a') && window.matchMedia(compactSidebarQuery).matches) setCollapsed(true);
       }}>
         {workspace === 'finance' ? <>
-            <NavLink page={page} value="finance-dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
-            <NavLink page={page} value="finance" icon={FileChartColumn}>Reports &amp; imports</NavLink>
+            <NavLink page={page === 'finance-dashboard' ? 'finance' : page} value="finance" icon={FileChartColumn}>Finance records</NavLink>
           </> :
           workspace === 'field_ops' ? <>
             {!isBrandManager && <NavLink page={page} value="field-dashboard" icon={LayoutDashboard}>Dashboard</NavLink>}
             <div className="navlabel">Trackers</div>
             {!isBrandManager && <NavLink page={page} value="travel" icon={Route}>ASM Travel</NavLink>}
             <NavLink page={page} value="visibility" icon={Eye}>Store Visibility</NavLink>
-            {isSuperAdmin && <NavLink page={page} value="field-users" icon={ContactRound}>Profiles</NavLink>}
           </> : <>
         <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
         <div className="navlabel">Operations</div>
@@ -259,10 +261,12 @@ export default function App() {
         )}
         {isSuperAdmin && <>
           <NavLink page={page} value="inventory-management" icon={ClipboardCheck}>Management</NavLink>
-          <div className="navlabel">Administration</div>
-          <NavLink page={page} value="admins" icon={ShieldCheck}>Admins</NavLink>
-          <NavLink page={settingsPage ? 'settings' : page} value="settings" icon={Settings}>Settings</NavLink>
         </>}
+        </>}
+        {isSuperAdmin && <>
+          <div className="navlabel">Administration</div>
+          <NavLink page={['users', 'field-users'].includes(page) ? 'admins' : page} value="admins" icon={ShieldCheck}>Admins</NavLink>
+          <NavLink page={settingsPage ? 'settings' : page} value="settings" icon={Settings}>Settings</NavLink>
         </>}
       </nav>
       <footer className="sidebar-footer">
@@ -274,7 +278,7 @@ export default function App() {
     </aside>
     <main className="content">
       {sessionError && <p className="error" role="alert">{sessionError}</p>}
-      {page === 'finance-dashboard' && canUseFinance ? <FinanceDashboard key={user.id}/> :
+      {page === 'finance-dashboard' && canUseFinance ? <FinancePage key={user.id}/> :
         page === 'field-dashboard' && canTrack ? <FieldOpsDashboard key={user.id} year={fieldYear} setYear={setFieldYear}/> :
         Object.hasOwn(trackers,page) && canTrack ? <React.Suspense fallback={<p role="status">Loading tracker…</p>}>
           <FieldTrackers key={user.id+page} user={user} tracker={page} selectedYear={fieldYear} onYearChange={setFieldYear}/>
@@ -284,8 +288,7 @@ export default function App() {
           <React.Suspense fallback={<p role="status">Loading dashboard…</p>}>
             <AnalyticsDashboard revision={revision} />
           </React.Suspense>) :
-        page === 'admins' ? <AdminsPage key="admins" /> :
-        page === 'users' || page === 'field-users' ? <AdminsPage key={page} mobile fieldOnly={page === 'field-users'} /> :
+        ['admins', 'users', 'field-users'].includes(page) ? <AdminsPage key={page} /> :
         page === 'inventory-management' ? <InventoryManagementPage key={user.id} /> :
         page === 'backup' ? <BackupPage key={user.id} navigation={settingsNavigation} /> :
         page === 'settings' ? <SettingsPage key={user.id} navigation={settingsNavigation} /> :
@@ -299,7 +302,7 @@ export default function App() {
           <div className="pagehead"><h1>{employerPage ? 'Employer' : modules[page].title}</h1></div>
           {employerPage && employerNavigation}
           {page === 'sales' && <SqlImport onImported={imported} />}
-          <CrudPage key={`${page}-${revision}`} config={modules[page]}
+          <CrudPage key={`${page}-${revision}-${createPromoter}`} config={modules[page]} startCreating={isSuperAdmin && createPromoter && page === 'promoters'}
             canEditSales={page === 'sales' && isSuperAdmin}
             onExportAccess={page === 'promoters' ? setAccessCandidate : undefined} />
           {page === 'promoters' && accessCandidate && <AccessExport key={`${accessCandidate.id}-${revision}`} candidate={accessCandidate} revision={revision} onClose={() => setAccessCandidate(null)} />}

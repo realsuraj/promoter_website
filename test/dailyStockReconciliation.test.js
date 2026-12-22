@@ -30,10 +30,10 @@ test('daily reconciliation renders before the inventory snapshot and report load
     globalThis.BroadcastChannel = undefined;
     const period = { from: todayKey(), to: todayKey() };
     const { default: DailyStockReconciliation } = await server.ssrLoadModule('/src/features/DailyStockReconciliation.jsx');
-    assert.match(renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [], revision: 0, period, setPeriod: () => {} })), /Select a kiosk and valid date/);
+    assert.match(renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [], revision: 0, period, setPeriod: () => {} })), /Select a store and valid date/);
     const initial = renderToStaticMarkup(React.createElement(DailyStockReconciliation, { locations: [{ id: 'kiosk', name: 'Kiosk A' }], revision: 1, period, setPeriod: () => {} }));
     assert.match(initial, /Loading reconciliation/);
-    assert.match(initial, /aria-pressed="true">Daily/);
+    assert.match(initial, /<option value="Daily" selected="">Daily<\/option>/);
     assert.match(initial, /Weekly/);
     assert.match(initial, /Monthly/);
     const { default: InventoryManagementPage, stockRows } = await server.ssrLoadModule('/src/features/InventoryManagementPage.jsx');
@@ -47,7 +47,7 @@ test('daily reconciliation renders before the inventory snapshot and report load
     const managerDashboard = renderToStaticMarkup(React.createElement(InventoryManagementPage, { managerView: true }));
     assert.match(managerDashboard, /Inventory Manager Dashboard/);
     assert.match(managerDashboard, /Stock management/);
-    assert.match(managerDashboard, /aria-pressed="true">Kiosk · Pcs/);
+    assert.match(managerDashboard, /aria-pressed="true">Store · Pcs/);
     assert.match(managerDashboard, /Back office · Cartons &amp; pcs/);
     assert.match(managerDashboard, /Combined stock/);
     assert.doesNotMatch(managerDashboard, /Inventory activity by account|Inventory change ledger|Apply period|Stock trend from/);

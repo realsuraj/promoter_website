@@ -28,7 +28,7 @@ export default function SqlImport({onImported,onFinished,iconOnly=false}){
       {(result.presenceRestored > 0 || result.locationSamplesRestored > 0) &&
         <p>Restored {result.presenceRestored||0} deleted check-ins and {result.locationSamplesRestored||0} deleted GPS samples.</p>}
       {result.locationSamplesUpdated > 0 &&
-        <p>Matched {result.locationSamplesUpdated} saved GPS samples to kiosk coordinates registered on the phone.</p>}
+        <p>Matched {result.locationSamplesUpdated} saved GPS samples to store coordinates registered on the phone.</p>}
       {(result.salesSkipped > 0 || result.presenceSkipped > 0 || result.locationSamplesSkipped > 0) &&
         <p>Skipped {result.salesSkipped} sales, {result.presenceSkipped} check-ins, and {result.locationSamplesSkipped||0} GPS samples already saved.</p>}
       {!!result.workDates?.length && <p>Attendance work dates · {result.workDates.join(', ')}</p>}

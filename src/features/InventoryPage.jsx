@@ -3,6 +3,7 @@ import { Pencil, RefreshCw, X } from 'lucide-react';
 import { backOfficeInventory, repository, recordProductPhysicalCount, updateProductLocationStocks } from '../core/api.js';
 import { childProductsFirst, isProductAvailableAt, MAX_UNITS_PER_BOX } from './productPricing.js';
 import RowActions from '../shared/RowActions.jsx';
+import { ProductImage } from './ProductTableCells.jsx';
 
 const MAX_STOCK = 2147483647;
 const productsRepo = repository('products');
@@ -107,29 +108,29 @@ export default function InventoryPage({ view }) {
 
   return <>
     <div className="pagehead">
-      <h1 id="inventory-heading">{showBackOffice ? 'Back-office inventory' : 'Kiosk inventory'}</h1>
+      <h1 id="inventory-heading">{showBackOffice ? 'Back-office inventory' : 'Store inventory'}</h1>
       <button className="plain" disabled={loading || !!busy} onClick={refresh}><RefreshCw />Refresh</button>
     </div>
     <section className="panel table-panel inventory-panel" aria-labelledby="inventory-heading">
       <div className="table-controls">
         <div className="toolbar inventory-toolbar">
-          <label className="location-picker">Location
+          <label className="location-picker">Store name
             <select value={location?.id ?? ''} disabled={!location || kioskDisabled}
               onChange={event => { selectLocation(event.target.value); setMessage(''); }}>
-              {!location && <option value="">Select a location</option>}
+              {!location && <option value="">Select a store</option>}
               {locations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
             </select>
           </label>
         </div>
         {loadError && <p className="error" role="alert">Unable to load inventory. {loadError}</p>}
         {showBackOffice && officeError && <p className="error" role="alert">Unable to load back-office inventory. {officeError}</p>}
-        {showBackOffice && inventory.unassignedBoxes > 0 && <p className="error" role="status">{inventory.unassignedBoxes} cartons from the previous back-office setup still need a location.</p>}
+        {showBackOffice && inventory.unassignedBoxes > 0 && <p className="error" role="status">{inventory.unassignedBoxes} cartons from the previous back-office setup still need a store.</p>}
         {message && <p className="inventory-success" role="status">{message}</p>}
       </div>
 
-      <div ref={tableViewport} className="tablewrap" role="region" aria-label={showBackOffice ? 'Back-office stock table' : 'Kiosk stock table'} tabIndex={0}>
+      <div ref={tableViewport} className="tablewrap" role="region" aria-label={showBackOffice ? 'Back-office stock table' : 'Store stock table'} tabIndex={0}>
         {showBackOffice ? <table>
-          <thead><tr><th>Product</th><th>SKU</th><th>Units per carton</th><th>Cartons</th><th>Pcs</th><th>Total units</th><th>Actions</th></tr></thead>
+          <thead><tr><th className="inventory-image-column">Image</th><th>Product</th><th>SKU</th><th>Units per carton</th><th>Cartons</th><th>Pcs</th><th>Total units</th><th>Actions</th></tr></thead>
           <tbody>
             {location && officeProducts.map(product => {
               const { boxes = 0, pcs = 0 } = stockAtOffice.get(product.id) ?? {};
@@ -139,6 +140,7 @@ export default function InventoryPage({ view }) {
               const site = product.locationStocks?.find(row => row.locationId === location.id);
               const minimum = site?.minimumOverrides?.backOfficeMinimumStock ?? product.backOfficeMinimumStock ?? 0;
               return <tr key={product.id}>
+                <td className="inventory-image-column"><ProductImage product={product} /></td>
                 <td>{product.name}{product.status === 'Inactive' && <small className="inventory-inactive">Inactive</small>}</td>
                 <td>{product.sku || '—'}</td>
                 <td>{size > 0 ? `${size} ${unit}` : '—'}</td>
@@ -152,10 +154,10 @@ export default function InventoryPage({ view }) {
                 ]} /></td>
               </tr>;
             })}
-            {!officeProducts.length && <tr><td colSpan="7" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage stock.' : 'No boxed products or minis are available at this location.'}</td></tr>}
+            {!officeProducts.length && <tr><td colSpan="8" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a store to manage stock.' : 'No boxed products or minis are available at this store.'}</td></tr>}
           </tbody>
         </table> : <table>
-          <thead><tr><th>Product</th><th>SKU</th><th>Available at kiosk</th><th>Actions</th></tr></thead>
+          <thead><tr><th className="inventory-image-column">Image</th><th>Product</th><th>SKU</th><th>Available at store</th><th>Actions</th></tr></thead>
           <tbody>
             {location && locationProducts.map(product => {
               const stock = kioskStock(product, location.id);
@@ -163,6 +165,7 @@ export default function InventoryPage({ view }) {
               const minimum = site?.minimumOverrides?.minimumStock ?? product.minimumStock ?? 0;
               const missing = site?.recorded === false;
               return <tr key={product.id}>
+                <td className="inventory-image-column"><ProductImage product={product} /></td>
                 <td>{product.name}{product.status === 'Inactive' && <small className="inventory-inactive">Inactive</small>}</td>
                 <td>{product.sku || '—'}</td>
                 <td><strong>{missing ? 'Not entered' : stock + ' ' + productUnit(product)}</strong>
@@ -173,7 +176,7 @@ export default function InventoryPage({ view }) {
                 ]} /></td>
               </tr>;
             })}
-            {!locationProducts.length && <tr><td colSpan="4" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a location to manage kiosk inventory.' : 'No products are available at this location.'}</td></tr>}
+            {!locationProducts.length && <tr><td colSpan="5" className="empty">{loading ? 'Loading inventory…' : !location ? 'Add a store to manage store inventory.' : 'No products are available at this store.'}</td></tr>}
           </tbody>
         </table>}
       </div>
@@ -186,7 +189,7 @@ export default function InventoryPage({ view }) {
   </>;
 }
 
-function KioskStockDialog({ action, location, busy, onClose, onSave }) {
+export function KioskStockDialog({ action, location, busy, onClose, onSave, correctionOnly = false }) {
   const { product, stock, missing } = action;
   const dialog = useRef(null);
   const countRequest = useRef(null);
@@ -198,7 +201,7 @@ function KioskStockDialog({ action, location, busy, onClose, onSave }) {
 
   async function submit(event) {
     event.preventDefault();
-    const physical = event.nativeEvent.submitter?.value === 'physical';
+    const physical = correctionOnly || event.nativeEvent.submitter?.value === 'physical';
     if (busy || !valid || (!physical && !canSave)) return;
     setError('');
     const quantity = Number(value);
@@ -211,20 +214,21 @@ function KioskStockDialog({ action, location, busy, onClose, onSave }) {
 
   return <dialog ref={dialog} className="dialog inventory-dialog" aria-labelledby="kiosk-stock-title"
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <header><h2 id="kiosk-stock-title">Edit quantity</h2>
+    <header><h2 id="kiosk-stock-title">{correctionOnly ? 'Add stock correction' : 'Edit quantity'}</h2>
       <button type="button" aria-label="Close" disabled={busy} onClick={onClose}><X /></button></header>
     <form onSubmit={submit}>
       <div className="inventory-dialog-fields">
         <p><strong>{product.name}</strong> · {location.name}</p>
-        <label>Quantity ({productUnit(product)})
+        {correctionOnly && <p className="dashboard-neutral">Current stock: {missing ? 'Not entered' : stock}. The correction is recorded today.</p>}
+        <label>{correctionOnly ? 'Physical count' : 'Quantity'} ({productUnit(product)})
           <input autoFocus type="number" required min="0" max={MAX_STOCK} step="1" value={value} disabled={busy}
             onChange={event => setValue(event.target.value)} />
         </label>
         {error && <p className="error" role="alert">{error}</p>}
       </div>
       <footer><button type="button" className="plain" disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="submit" className="blue" disabled={busy || !canSave}>Save stock</button>
-        <button type="submit" className="plain" value="physical" disabled={busy || !valid}>Record physical count</button>
+        {!correctionOnly && <button type="submit" className="blue" disabled={busy || !canSave}>Save stock</button>}
+        <button type="submit" className={correctionOnly ? 'blue' : 'plain'} value="physical" disabled={busy || !valid}>{correctionOnly ? 'Save correction' : 'Record physical count'}</button>
       </footer>
     </form>
   </dialog>;
@@ -262,7 +266,7 @@ function InventoryDialog({ action, location, busy, onClose, onSave }) {
         <label>Units per carton
           <input type="number" required={needsSize} min="1" max={MAX_UNITS_PER_BOX} step="1" value={sizeValue} disabled={busy}
             onChange={event => setSizeValue(event.target.value)} />
-          <small>Applies at all locations.</small>
+          <small>Applies at all stores.</small>
         </label>
         <label>Cartons
           <input autoFocus type="number" required min="0" max={MAX_STOCK} step="1" value={value} disabled={busy}

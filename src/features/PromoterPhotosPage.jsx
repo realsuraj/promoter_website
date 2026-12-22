@@ -59,7 +59,7 @@ export function PhotoDetails({photo, onClose}) {
       <div className="photo-detail-image"><PhotoImage photo={photo} /></div>
       <dl>
         <dt>Employee ID</dt><dd>{photo.employeeCode}</dd>
-        <dt>Kiosk</dt><dd>{photo.locationName || 'Unassigned'}</dd>
+        <dt>Store name</dt><dd>{photo.locationName || 'Unassigned'}</dd>
         <dt>Photo</dt><dd>{photoType(photo)} · {photo.source === 'CAMERA' ? 'Camera' : 'Gallery'}</dd>
         {photo.capturedAt && <><dt>Camera time</dt><dd>{at(photo.capturedAt)}</dd></>}
         <dt>Uploaded</dt><dd>{at(photo.uploadedAt)} · {photo.timezone}</dd>

@@ -10,10 +10,10 @@ const labels = {
   FULL_DAY:'Full day', HALF_DAY:'Half day', PARTIAL:'Partial', PUNCH_RECORDED:'Punch recorded', GPS_RECORDED:'GPS recorded',
   REPORTED_UNVERIFIED:'Punch recorded', NOT_STARTED:'Not started', NO_RECORDED_PRESENCE:'No recorded presence',
   NO_VERIFIED_PRESENCE:'No recorded presence', UNVERIFIED:'GPS recorded',
-  WITHIN_GEOFENCE:'Present at kiosk', OUTSIDE_GEOFENCE:'Outside kiosk', LOW_ACCURACY:'GPS recorded',
-  MOCK_LOCATION:'Mock location', LOCATION_UNCONFIGURED:'Kiosk coordinates missing', OUTSIDE_SHIFT:'Outside shift',
-  IMPORTED_UNVERIFIED:'Present at kiosk', LOCATION_STALE:'GPS update overdue', WAITING_FOR_GPS:'Waiting for GPS',
-  DEVICE_KIOSK_REPORTED:'Kiosk coordinates reported', LOCATION_ASSIGNMENT_CHANGED:'Kiosk assignment changed',
+  WITHIN_GEOFENCE:'Present at store', OUTSIDE_GEOFENCE:'Outside store', LOW_ACCURACY:'GPS recorded',
+  MOCK_LOCATION:'Mock location', LOCATION_UNCONFIGURED:'Store coordinates missing', OUTSIDE_SHIFT:'Outside shift',
+  IMPORTED_UNVERIFIED:'Present at store', LOCATION_STALE:'GPS update overdue', WAITING_FOR_GPS:'Waiting for GPS',
+  DEVICE_KIOSK_REPORTED:'Store coordinates reported', LOCATION_ASSIGNMENT_CHANGED:'Store assignment changed',
 };
 const label = value => labels[value] || String(value || 'Unknown').replaceAll('_',' ');
 const today = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date());
@@ -72,7 +72,7 @@ function BreakHistory({row}) {
     </dl>
     {breaks == null ? <p>Break records unavailable.</p> : breaks.length ? <div className="tablewrap" role="region" aria-label="Break history" tabIndex={0}>
       <table className="presence-timeline" aria-label="Recorded breaks">
-        <thead><tr><th>Break type</th><th>Kiosk</th><th>Started</th><th>Ended</th><th>Planned duration</th><th>Actual duration</th></tr></thead>
+        <thead><tr><th>Break type</th><th>Store name</th><th>Started</th><th>Ended</th><th>Planned duration</th><th>Actual duration</th></tr></thead>
         <tbody>{breaks.map(({entry,kiosk,timezone}) => <tr key={entry.id}>
           <td>{entry.label}</td><td>{kiosk}</td><td><PunchTime value={entry.startedAt} day={{...row,timezone}} /></td>
           <td>{entry.endedAt ? <PunchTime value={entry.endedAt} day={{...row,timezone}} /> : 'In progress'}</td>
@@ -100,8 +100,8 @@ function Timeline({day,loading,error,breaks}) {
       <div><dt>Punch-in time</dt><dd><PunchTime value={day.firstPunchInAt} day={day} /></dd></div>
       <div><dt>Punch-out time</dt><dd><PunchTime value={day.lastPunchOutAt} day={day} /></dd></div>
       <div><dt>OT time</dt><dd>{hours(day.overtimeMinutes)}</dd></div>
-      <div><dt>Kiosk in time</dt><dd>{duration(day.kioskInSeconds)}</dd></div>
-      <div><dt>Kiosk out time</dt><dd>{duration(day.kioskOutSeconds)}</dd></div>
+      <div><dt>Store in time</dt><dd>{duration(day.kioskInSeconds)}</dd></div>
+      <div><dt>Store out time</dt><dd>{duration(day.kioskOutSeconds)}</dd></div>
       <div><dt>Hours of work</dt><dd>{workDuration(day)}</dd></div>
       <div><dt>Total break duration</dt><dd>{duration(breakSeconds(breaks))}</dd></div>
       <div><dt>Last GPS</dt><dd><PunchTime value={day.lastSampleAt} day={day} /></dd></div>
@@ -148,7 +148,7 @@ function AttendanceDetailsDialog({row,day,error,promoters,onClose}) {
     }}>
     <header>
       <div><h2 id="attendance-detail-title">{row.promoter}</h2>
-        <p className="presence-dialog-context">{row.date} · {row.employeeCode} · {row.location || 'No kiosk assigned'}</p></div>
+        <p className="presence-dialog-context">{row.date} · {row.employeeCode} · {row.location || 'No store assigned'}</p></div>
       <button type="button" aria-label="Close attendance details" title="Close" autoFocus onClick={() => dialog.current.close()}><X /></button>
     </header>
     <div className="presence-dialog-views" role="group" aria-label="Attendance views">
@@ -280,9 +280,9 @@ export default function PresencePage({ navigation }) {
     setError('');
     try {
       const cell=value => '"'+String(value ?? '').replace(/^[\u0000-\u0020]*[=+@-]/,"'$&").replaceAll('"','""')+'"';
-      const data=[['Record type','Attendance day ID','Work date','Promoter','Employee ID','Location','Timezone','Status',
+      const data=[['Record type','Attendance day ID','Work date','Promoter','Employee ID','Store name','Timezone','Status',
         'Recorded minutes','Target minutes','From UTC','To UTC','Captured UTC','Event ID','Latitude','Longitude','Accuracy metres','Distance metres',
-        'OT minutes','Hours of work (minutes)','Last punch-out UTC','First punch-in UTC','Kiosk in seconds','Total break seconds']];
+        'OT minutes','Hours of work (minutes)','Last punch-out UTC','First punch-in UTC','Store in seconds','Total break seconds']];
       const breaksByDay=new Map(visible.map(row => [row.id,row.breaks]));
       for (let offset=0;offset<visible.length;offset+=6) {
         const days=await Promise.all(visible.slice(offset,offset+6).map(row =>
@@ -322,7 +322,7 @@ export default function PresencePage({ navigation }) {
     finally { setExporting(false); }
   }
   return <>
-    <div className="pagehead"><div><h1>Employer</h1><p>Daily attendance, kiosk time and breaks</p></div>
+    <div className="pagehead"><div><h1>Employer</h1><p>Daily attendance, store time and breaks</p></div>
       <button type="button" className="plain" aria-haspopup="dialog" onClick={() => setShowBreakSettings(true)}><Settings />Break types</button></div>
     {navigation}
     <section className="panel table-panel presence-panel">
@@ -350,7 +350,7 @@ export default function PresencePage({ navigation }) {
         {breakError && <p className="error" role="alert">Could not load break records. {breakError}</p>}
       </div>
       <div className="tablewrap" role="region" aria-label="Attendance table" tabIndex={0}><table>
-        <thead><tr><th>Attendance photos</th><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Kiosk in time</th><th>Hours of work</th><th>Total break duration</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Attendance photos</th><th>Date</th><th>Promoter</th><th>Store name</th><th>Store in time</th><th>Hours of work</th><th>Total break duration</th><th>Actions</th></tr></thead>
         <tbody>{visible.map(row => {
           const photos = (row.punchInPhotoUrls ?? [row.punchInPhotoUrl].filter(Boolean)).map(imageUrl => ({
             kind:'PUNCH_IN', imageUrl, promoterName:row.promoter, date:row.date
@@ -361,7 +361,7 @@ export default function PresencePage({ navigation }) {
             <PhotoImage key={photo.imageUrl} photo={photo} thumbnail compact />
           </button>) : <span aria-label="No attendance photo">—</span>}</td>
             <td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>
-            <td>{row.location || 'No kiosk assigned'}</td><td><strong>{duration(row.kioskInSeconds)}</strong></td>
+            <td>{row.location || 'No store assigned'}</td><td><strong>{duration(row.kioskInSeconds)}</strong></td>
             <td><strong>{workDuration(row)}</strong></td>
             <td><strong>{duration(breakSeconds(row.breaks))}</strong>
               {row.breaks?.some(record => !record.entry.endedAt) && <small className="presence-muted">In progress</small>}</td>

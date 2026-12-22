@@ -90,7 +90,7 @@ export default function SaleEditDialog({ sale, onClose, onSaved }) {
     {!references && (loadingError
       ? <div className="sale-edit-body"><p className="error" role="alert">{loadingError}</p><button type="button" className="plain"
         onClick={() => { setLoadingError(''); setAttempt(value => value + 1); }}>Retry</button></div>
-      : <p className="sale-edit-body" role="status">Loading promoters, kiosks, and products…</p>)}
+      : <p className="sale-edit-body" role="status">Loading promoters, stores, and products…</p>)}
     <form onSubmit={save}>
       {references && <fieldset className="sale-edit-body" disabled={saving}>
         <div className="sale-edit-fields">
@@ -99,7 +99,7 @@ export default function SaleEditDialog({ sale, onClose, onSaved }) {
             <option value="">Select promoter</option>
             {references.promoters.map(person => <option key={person.id} value={person.id}>{person.name} ({person.employeeCode})</option>)}
           </select></label>
-          <label>Kiosk<select value={draft.locationId} onChange={event => change('locationId', event.target.value)}>
+          <label>Store name<select value={draft.locationId} onChange={event => change('locationId', event.target.value)}>
             <option value="">Unassigned</option>
             {references.locations.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}
           </select></label>

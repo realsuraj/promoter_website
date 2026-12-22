@@ -28,27 +28,27 @@ export default function ProductPricingFields({ product, products, onChange, onCr
       </>}
     </div>
     {creating ? <fieldset className="product-location-fields">
-      <legend>Inventory locations</legend>
+      <legend>Inventory stores</legend>
       <label>Availability
         <select disabled={readOnly} value={product.locationIds == null ? 'all' : 'selected'}
           onChange={event => change({ locationIds: event.target.value === 'all' ? null : [] })}>
-          <option value="all">All locations</option>
-          <option value="selected">Selected locations</option>
+          <option value="all">All stores</option>
+          <option value="selected">Selected stores</option>
         </select>
       </label>
       {product.locationIds != null && <div className="product-location-options">
-        {locationError ? <p className="pricing-help">Unable to load locations. {locationError}</p> :
-          locationsLoading ? <p className="pricing-help">Loading locations…</p> :
+        {locationError ? <p className="pricing-help">Unable to load stores. {locationError}</p> :
+          locationsLoading ? <p className="pricing-help">Loading stores…</p> :
           locations.length ? locations.map(location => <label key={location.id}>
             <input type="checkbox" disabled={readOnly} checked={product.locationIds.includes(location.id)}
               onChange={event => change({ locationIds: event.target.checked ? [...product.locationIds, location.id] :
                 product.locationIds.filter(id => id !== location.id) })} />
             {location.name}
-          </label>) : <p className="pricing-help">Add a location in Locations first.</p>}
+          </label>) : <p className="pricing-help">Add a store in Stores first.</p>}
       </div>}
-    </fieldset> : <p className="pricing-help"><strong>Inventory locations</strong> {product.locationIds == null ? 'All locations' :
+    </fieldset> : <p className="pricing-help"><strong>Inventory stores</strong> {product.locationIds == null ? 'All stores' :
       (locations.filter(location => product.locationIds.includes(location.id)).map(location => location.name).join(', ') ||
-        (locationsLoading ? 'Loading…' : locationError ? 'Unavailable' : 'No assigned locations'))}</p>}
+        (locationsLoading ? 'Loading…' : locationError ? 'Unavailable' : 'No assigned stores'))}</p>}
     <div className="product-box-fields">
       <label className="product-box-toggle">
         <input type="checkbox" checked={hasBox} disabled={readOnly || fixedBoxSize}
@@ -65,7 +65,7 @@ export default function ProductPricingFields({ product, products, onChange, onCr
           'After saving, this product appears in Back-office inventory with zero cartons in stock.'}</p>
       </>}
     </div>
-    {role === 'PARENT' ? <p className="pricing-help">Total quantity is the number of child units in this parent. Kiosk inventory stock is managed separately.</p> : <>
+    {role === 'PARENT' ? <p className="pricing-help">Total quantity is the number of child units in this parent. Store stock is managed separately.</p> : <>
       <div className="parent-picker-heading"><div><strong>Linked parent products</strong><p>Choose any parents for this child. Each parent keeps its own total price and total quantity.</p></div>
         {!readOnly && <button type="button" className="plain" onClick={onCreateParent}><Plus />Create parent</button>}
       </div>

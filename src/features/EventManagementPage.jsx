@@ -10,7 +10,7 @@ const actions = {
   SIGN_IN: 'Signed in', CHANGE_PASSWORD: 'Changed password',
 };
 const resources = {
-  ADMIN: 'Admin account', PRODUCT: 'Product', INVENTORY: 'Inventory', LOCATION: 'Location',
+  ADMIN: 'Admin account', PRODUCT: 'Product', INVENTORY: 'Inventory', LOCATION: 'Store',
   PROMOTER: 'Promoter', CATEGORY: 'Product category', SALES: 'Sales', ATTENDANCE: 'Attendance',
   MOBILE_IMPORT: 'Sales and presence CSV', LOGIN_CSV: 'Promoter login CSV', AUDIT_LOG: 'Event log',
   BACKUP: 'Full backup', SETTINGS: 'Settings',
@@ -23,7 +23,9 @@ const fieldLabels = {
   totals: 'Import totals', productIds: 'Product IDs', reportFrom: 'Export from', reportTo: 'Export to',
   locationSamplesAdded: 'GPS fixes added', locationSamplesSkipped: 'GPS fixes skipped',
   presenceAdded: 'Check-ins added', presenceSkipped: 'Check-ins skipped', presenceUpdated: 'Checkouts added',
-  kioskStock: 'Kiosk units', boxes: 'Cartons', pcs: 'Pcs', looseMinis: 'Pcs',
+  location: 'Store name', locationName: 'Store name', locationId: 'Store ID',
+  locationIds: 'Store IDs', saleLocation: 'Store name', stockByLocation: 'Stock by store',
+  kioskStock: 'Store units', boxes: 'Cartons', pcs: 'Pcs', looseMinis: 'Pcs',
   mondayOnly: 'Monday-only promoter inventory updates',
 };
 const emptyFilter = { from: '', to: '', action: '', resource: '', outcome: '', search: '' };

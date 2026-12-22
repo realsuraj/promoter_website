@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ImageOff, Link2, X } from 'lucide-react';
 import { formatPrice, productRole } from './productPricing.js';
 
-function ProductImage({ product }) {
+export function ProductImage({ product }) {
   const [failedUrl, setFailedUrl] = useState(null);
   return product.imageUrl && failedUrl !== product.imageUrl
     ? <img className="catalog-image" src={product.imageUrl} alt="" loading="lazy" onError={() => setFailedUrl(product.imageUrl)} />
@@ -22,7 +22,7 @@ export function ProductTableCell({ product, field, onShowParents }) {
     : <span className="catalog-muted">No parents</span>) : <span className="catalog-muted">—</span>;
   if (field === 'stockByLocation') return product.locationStocks?.length
     ? <div className="catalog-stock">{product.locationStocks.map(location => <span key={location.locationId}><span>{location.locationName}</span><b>{location.recorded === false ? 'Not entered' : location.stock}</b></span>)}</div>
-    : <span className="catalog-muted">No kiosk assigned</span>;
+    : <span className="catalog-muted">No store assigned</span>;
   if (field === 'status') return <span className={`status ${String(product.status).toLowerCase()}`}>{product.status}</span>;
   return product[field] ?? '—';
 }

@@ -97,6 +97,7 @@ export async function importSales(files) {
 }
 
 export const financeApi = {
+  entries: (query, signal) => request('/admin/finance/entries?' + query, 'GET', undefined, true, { signal }),
   dashboard: (query, signal) => request('/admin/finance/dashboard?' + query, 'GET', undefined, true, { signal }),
   imports: signal => request('/admin/finance/imports', 'GET', undefined, true, { signal }),
   upload: file => request('/admin/finance/imports?' + new URLSearchParams({ filename: file.name }), 'POST', file),
