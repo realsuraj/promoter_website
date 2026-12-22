@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownRight, ArrowUpRight, Boxes, CalendarDays, CircleDollarSign,
+  ArrowDownRight, ArrowUpRight, Boxes, CircleDollarSign,
   MapPin, RefreshCw, ShoppingBag, Wallet,
 } from 'lucide-react';
 import { repository, request } from '../core/api.js';
@@ -8,6 +8,7 @@ import { BUSINESS_ZONE } from '../core/businessTime.js';
 import { analyzePresence, analyzeSales, analyzeProductTrend, productPerformancePacks, dashboardLocationScope, inventoryProductStock, dayDate, MAX_REPORT_DAYS, offsetDate, prepareDashboardSales, rangeLength, todayKey, UNASSIGNED } from './dashboardAnalysis.js';
 import { ShareChart, Timeline } from './DashboardCharts.jsx';
 import { dashboardChartColor } from './dashboardChartColors.js';
+import { productRole } from './productPricing.js';
 import KioskPresenceCharts from './KioskPresenceCharts.jsx';
 import './analytics-dashboard.css';
 
@@ -271,10 +272,13 @@ function TopLocationSales({ kiosks, onSelect }) {
   </DashboardPanel>;
 }
 
-function LowStockChart({ products, kiosk, locationIds, revision, loading }) {
+function LowStockChart({ products, kiosk, locations, locationIds, revision, loading }) {
   const [source, setSource] = useState('kiosk');
+  const [location, setLocation] = useState('');
+  const [productType, setProductType] = useState('');
   const [warningsOnly, setWarningsOnly] = useState(false);
   const [result, setResult] = useState(null);
+  const [pagination, setPagination] = useState(null);
   const office = source === 'office';
   useEffect(() => {
     if (!office) return;
@@ -287,18 +291,39 @@ function LowStockChart({ products, kiosk, locationIds, revision, loading }) {
   const current = office && result?.revision === revision ? result : null;
   const stockProducts = office ? current?.data?.products : products;
   const officeStocks = current?.data?.office.stocks;
+  const locationOptions = locations.filter(([id]) => !locationIds || locationIds.has(id));
+  const selectedLocation = kiosk || (locationOptions.some(([id]) => id === location) ? location : '');
   const rows = useMemo(() => stockProducts
-    ? inventoryProductStock(stockProducts, { kiosk, locationIds, officeStocks })
-    : null, [stockProducts, kiosk, locationIds, officeStocks]);
+    ? inventoryProductStock(stockProducts.filter(product => !productType || productRole(product) === productType),
+      { kiosk: selectedLocation, locationIds, officeStocks })
+      .flatMap(product => product.balances.map(balance => ({
+        ...balance, detail: balance.kiosk || balance.detail, value: Number(balance.stock),
+      })))
+    : null, [stockProducts, selectedLocation, locationIds, officeStocks, productType]);
   const subtitle = office ? 'Current back-office inventory' : 'Current kiosk inventory';
-  const soldOut = rows?.filter(row => row.value === 0) ?? [];
-  const available = rows?.filter(row => row.value > 0) ?? [];
-  const chartRows = warningsOnly ? available.filter(row => row.low)
-    : available.sort((a, b) => a.value - b.value || a.name.localeCompare(b.name)).slice(0, 5);
+  const ranked = (rows ?? []).filter(row => !warningsOnly || row.low)
+    .sort((a, b) => a.value - b.value || a.name.localeCompare(b.name) || a.detail.localeCompare(b.detail));
+  const pageSize = 4;
+  const listKey = JSON.stringify([source, warningsOnly, selectedLocation, productType, locationIds && [...locationIds]]);
+  const lastPage = Math.max(0, Math.ceil(ranked.length / pageSize) - 1);
+  const page = pagination?.key === listKey ? Math.min(pagination.page, lastPage) : 0;
+  const visible = ranked.slice(page * pageSize, (page + 1) * pageSize);
+  const soldOut = visible.filter(row => row.value === 0);
+  const chartRows = visible.filter(row => row.value > 0);
   return <DashboardPanel title="Low stock by product" subtitle={subtitle} link={office ? '#inventory-back-office' : '#inventory-kiosk'} linkLabel="Inventory">
-    <div className="dashboard-filter-fields dashboard-chart-tools">
+    <div className="dashboard-filter-fields dashboard-chart-tools dashboard-inventory-toolbar dashboard-low-stock-filters">
       <label>Stock source<select value={source} onChange={event => setSource(event.target.value)}>
         <option value="kiosk">Kiosk</option><option value="office">Back office</option>
+      </select></label>
+      <label>Location<select value={selectedLocation} disabled={Boolean(kiosk)} onChange={event => setLocation(event.target.value)}>
+        {!kiosk && <option value="">All locations</option>}
+        {kiosk && !locationOptions.some(([id]) => id === kiosk) && <option value={kiosk}>{locations.find(([id]) => id === kiosk)?.[1] || kiosk}</option>}
+        {locationOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select></label>
+      <label>Product type<select value={productType} onChange={event => setProductType(event.target.value)}>
+        <option value="">All products</option>
+        <option value="CHILD">Child products</option>
+        <option value="PARENT">Parent products</option>
       </select></label>
       <label className="dashboard-stock-warning-toggle">
         <input type="checkbox" checked={warningsOnly} onChange={event => setWarningsOnly(event.target.checked)} />
@@ -307,23 +332,28 @@ function LowStockChart({ products, kiosk, locationIds, revision, loading }) {
     </div>
     {current?.error ? <Empty>Stock data is unavailable. Use Refresh to retry.</Empty>
       : rows ? <>
-        {chartRows.length > 0 && <>
-        {!warningsOnly && <p className="dashboard-chart-detail">Up to five products with the fewest units remaining.</p>}
-        <ShareChart key={source + '/' + warningsOnly + '/' + kiosk + '/' + JSON.stringify(locationIds && [...locationIds])}
-          rows={chartRows} format={count} label="Remaining inventory by product" totalLabel="units remaining"
-          renderDetail={row => <ul className="dashboard-share-members">
-            {row.balances.map(balance => <li key={balance.id}><span>{balance.kiosk}</span>
-              <strong>{count(balance.stock)} remaining · Minimum {count(balance.minimum)}</strong></li>)}
-          </ul>} />
-        </>}
         {soldOut.length > 0 && <div className="dashboard-chart-detail">
           <strong>Out of stock</strong>
           <ul className="dashboard-share-members">{soldOut.map(row => <li key={row.id}>
-            <span>{row.name}</span><strong>0 remaining</strong>
+            <span>{row.name}<small>{row.kiosk}</small></span><strong>0 remaining</strong>
           </li>)}</ul>
         </div>}
+        {chartRows.length > 0 &&
+          <div className="dashboard-inventory-plot">
+            <ShareChart key={listKey + '/' + page}
+              rows={chartRows} ascending format={count} label="Lowest remaining inventory by product and location" totalLabel="units shown"
+              renderDetail={row => <p>{row.kiosk} · {count(row.stock)} remaining · Minimum {count(row.minimum)}</p>} />
+          </div>
+        }
+        {ranked.length > 0 && <div className="dashboard-stock-pagination">
+          <p className="dashboard-inventory-caption" aria-live="polite">
+            {count(page * pageSize + 1)}–{count(page * pageSize + visible.length)} of {count(ranked.length)} balances · Lowest first
+          </p>
+          {page > 0 && <button type="button" className="plain" onClick={() => setPagination({ key: listKey, page: page - 1 })}>Previous</button>}
+          {page < lastPage && <button type="button" className="plain" onClick={() => setPagination({ key: listKey, page: page + 1 })}>See more</button>}
+        </div>}
         {!rows.length ? <Empty>No inventory balances recorded in this selection.</Empty>
-          : warningsOnly && !chartRows.length && !soldOut.length && <Empty>No stock warnings in this selection.</Empty>}
+          : !ranked.length && <Empty>No stock warnings in this selection.</Empty>}
       </>
       : <Empty>{loading || (office && !current) ? 'Loading stock…' : 'Stock data is unavailable.'}</Empty>}
   </DashboardPanel>;
@@ -332,8 +362,12 @@ function LowStockChart({ products, kiosk, locationIds, revision, loading }) {
 function UnitsSold({ stats }) {
   const buckets = stats.buckets.map(bucket => ({ ...bucket, units: bucket.total.units }));
   return <>
-    <div className="dashboard-chart-tools"><span className="dashboard-stock-balance"><strong>{count(stats.current.units)} units sold</strong></span></div>
-    <Timeline kind="units" metric="units" buckets={buckets} label="Units sold bar chart" format={count} />
+    <div className="dashboard-chart-tools dashboard-inventory-toolbar">
+      <span className="dashboard-stock-balance dashboard-units-total"><strong>{count(stats.current.units)} units sold</strong></span>
+    </div>
+    <div className="dashboard-inventory-plot">
+      <Timeline kind="units" metric="units" buckets={buckets} label="Units sold bar chart" format={count} />
+    </div>
     <div className="dashboard-stock-legend"><span>Units sold</span></div>
   </>;
 }
@@ -422,7 +456,7 @@ export default function AnalyticsDashboard({ revision }) {
   const oneDay = period.preset === 1 || period.singleDay === true;
   const salesGrouping = grouping;
   const today = todayKey();
-  const recentDays = oneDay ? Array.from({ length: 14 }, (_, index) => offsetDate(today, -index)) : [];
+  const recentDays = Array.from({ length: 14 }, (_, index) => offsetDate(today, -index));
   if (oneDay && period.from && !recentDays.includes(period.from)) recentDays.push(period.from);
   const length = rangeLength(period.from, period.to);
   const valid = length >= 1 && length <= MAX_REPORT_DAYS && period.to <= today;
@@ -487,7 +521,7 @@ export default function AnalyticsDashboard({ revision }) {
     units: <DashboardPanel title="Units sold" subtitle={periodLabel} link="#sales" linkLabel="Sales">
       {stats ? <UnitsSold key={scope} stats={stats} /> : <Empty>{salesEmpty}</Empty>}
     </DashboardPanel>,
-    lowStock: <LowStockChart products={data.products} kiosk={kiosk} locationIds={locationScope}
+    lowStock: <LowStockChart products={data.products} kiosk={kiosk} locations={kioskOptions} locationIds={locationScope}
       revision={refresh} loading={loading} />,
   };
 
@@ -502,17 +536,19 @@ export default function AnalyticsDashboard({ revision }) {
       </div>
     </div>
     <section className="panel dashboard-filters" aria-label="Dashboard filters">
-      <div className="dashboard-presets" role="group" aria-label="Reporting period">
-        <CalendarDays size={17} aria-hidden="true" />
-        <button type="button" aria-pressed={oneDay} onClick={() => { if (!oneDay) setPeriod(presetRange(1)); }}>One day</button>
-        {[7, 30, 90].map(days => <button type="button" key={days} aria-pressed={period.preset === days}
-          onClick={() => setPeriod(presetRange(days))}>Last {days} days</button>)}
+      <div className="dashboard-filter-fields">
+        <label>Reporting day<select value={oneDay ? period.from : ''} onChange={event => selectDay(event.target.value)}>
+          <option value="" disabled>Select a day</option>
+          {recentDays.map(day => <option key={day} value={day}>{day === today ? 'Today · ' + date(day) : date(day)}</option>)}
+        </select></label>
       </div>
       <div className="dashboard-filter-fields">
-        {oneDay && <label>Reporting day<select value={period.from} onChange={event => selectDay(event.target.value)}>
-          {!period.from && <option value="" disabled>Select a day</option>}
-          {recentDays.map(day => <option key={day} value={day}>{day === today ? 'Today · ' + date(day) : date(day)}</option>)}
-        </select></label>}
+        <label>Reporting range<select value={oneDay ? '' : period.preset ?? ''} onChange={event => setPeriod(presetRange(Number(event.target.value)))}>
+          <option value="" disabled>Select a range</option>
+          {[7, 30, 90].map(days => <option key={days} value={days}>Last {days} days</option>)}
+        </select></label>
+      </div>
+      <div className="dashboard-filter-fields">
         <label>From<input type="date" value={period.from} max={today}
           onChange={event => oneDay ? selectDay(event.target.value) : selectRange(event.target.value, period.to)} /></label>
         {!oneDay && <label>To<input type="date" value={period.to} max={today} onChange={event => selectRange(period.from, event.target.value)} /></label>}

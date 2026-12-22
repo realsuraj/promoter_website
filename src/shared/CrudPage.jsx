@@ -1,18 +1,20 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Plus, Filter, Download, Eye, Pencil, Trash2, X, ChevronLeft, Warehouse, Package,
-  ChevronDown, ChevronRight, RefreshCw, KeyRound, LockKeyhole, MapPin, Search,
+  Plus, Filter, Download, Eye, Pencil, Trash2, X, ChevronLeft, Warehouse,
+  ChevronRight, RefreshCw, KeyRound, LockKeyhole, MapPin, Search,
 } from 'lucide-react';
 import { recordReportExport, repository, updateProductLocationStocks } from '../core/api.js';
 import { businessDateKey as today, saleDateKey as recordDate, saleDisplayDate as displayDate, saleTimeKey as recordTime } from '../core/businessTime.js';
 import MasterSelect from './MasterSelect.jsx';
+import RowActions from './RowActions.jsx';
 import useMasterList from './useMasterList.js';
 import ProductPricingFields from '../features/ProductPricingFields.jsx';
 import PriceSourceDialog from '../features/PriceSourceDialog.jsx';
 import PromoterPasswordDialog from '../features/PromoterPasswordDialog.jsx';
 import PromoterCoordinateDialog from '../features/PromoterCoordinateDialog.jsx';
+import SaleDetailsDialog, { saleAmount, SalesProductThumb } from '../features/SaleDetailsDialog.jsx';
 import { ProductTableCell, LinkedParentsDialog } from '../features/ProductTableCells.jsx';
-import { isProductAvailableAt, parentIdsFor, productRole, prepareProductPricing, productPricingValue } from '../features/productPricing.js';
+import { childProductsFirst, isProductAvailableAt, parentIdsFor, productRole, prepareProductPricing, productPricingValue } from '../features/productPricing.js';
 const SaleEditDialog = React.lazy(() => import('../features/SaleEditDialog.jsx'));
 
 
@@ -38,41 +40,35 @@ function saleProductSummary(sale) {
   }).join('; ');
 }
 
-function SalesProductThumb({ product, child = false }) {
-  const imageUrl = product?.imageUrl || '';
-  const [failedUrl, setFailedUrl] = useState('');
-  return imageUrl && failedUrl !== imageUrl
-    ? <img className={`sales-product-thumb ${child ? 'sales-child-thumb' : ''}`} src={imageUrl} alt="" loading="lazy" onError={() => setFailedUrl(imageUrl)} />
-    : <span className={`sales-product-thumb sales-product-placeholder ${child ? 'sales-child-thumb' : ''}`} aria-hidden="true"><Package /></span>;
-}
+const salesTableFields = [
+  { key: 'image', label: 'Image' }, { key: 'date', label: 'Date (IST)' },
+  { key: 'promoter', label: 'Promoter' }, { key: 'location', label: 'Location' },
+  { key: 'product', label: 'Product' }, { key: 'quantity', label: 'Qty' },
+  { key: 'amount', label: 'Amount (₹)' },
+];
 
-function SalesPack({ item, productsById }) {
-  const parent = <>
-    <SalesProductThumb product={productsById[item.productId]} />
-    <strong>{item.productName || item.name || 'Product'} × {item.quantity ?? 0}</strong>
-  </>;
-  if (!Array.isArray(item.children) || !item.children.length) {
-    return <div className="sales-pack-main">{parent}</div>;
+function saleTableValue(field, sale, productsById, showDetails) {
+  switch (field) {
+    case 'image': {
+      const ids = [...new Set((sale.items ?? []).map(item => item.productId))];
+      return <div className="sales-row-images">{ids.length ? ids.map((id, index) =>
+        <SalesProductThumb key={id ?? index} product={productsById[id]} />) : <SalesProductThumb />}</div>;
+    }
+    case 'date': return displayDate(sale) || '—';
+    case 'promoter': return sale.promoter?.trim().split(/\s+/)[0] || '—';
+    case 'product': {
+      const names = [...new Set((sale.items ?? []).map(item => item.productName || item.name).filter(Boolean))];
+      const products = names.join(', ') || sale.product;
+      return products ? <button type="button" className="sales-product-link" onClick={showDetails}>{products}</button> : '—';
+    }
+    case 'quantity': return sale.quantity ?? '—';
+    case 'amount': return saleAmount(sale.amount ?? sale.totalAmount);
+    default: return sale[field] || '—';
   }
-  return <details className="sales-pack">
-    <summary className="sales-pack-main">
-      {parent}<ChevronDown className="sales-pack-chevron" aria-hidden="true" />
-    </summary>
-    <ul className="sales-child-list">{item.children.map((child, childIndex) =>
-      <li key={`${child.productId ?? 'child'}-${childIndex}`}>
-        <SalesProductThumb product={productsById[child.productId]} child />
-        <span>{child.productName || child.name || 'Child'} × {child.quantity ?? 0}</span>
-      </li>)}</ul>
-  </details>;
-}
-
-function SalesProductsCell({ sale, productsById }) {
-  return <div className="sales-products">{sale.items.map((item, index) =>
-    <SalesPack key={`${item.productId ?? 'item'}-${index}`} item={item} productsById={productsById} />
-  )}</div>;
 }
 
 export default function CrudPage({ config, onExportAccess, canEditSales = false }) {
+  const isSales = config.resource === 'sales';
   const repo = useMemo(
     () => repository(config.resource),
     [config],
@@ -110,7 +106,7 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
     current[id] === editing ? current : { ...current, [id]: editing }), []);
   const [creatingParent, setCreatingParent] = useState(false);
   const [parentDetails, setParentDetails] = useState(null);
-  const tableFields = config.resource === 'products' ? [
+  const tableFields = isSales ? salesTableFields : config.resource === 'products' ? [
     { key: 'name', label: 'Product' }, { key: 'role', label: 'Kind' },
     { key: 'totalPrice', label: 'Price (₹)' }, { key: 'totalQuantity', label: 'Pack quantity' },
     { key: 'parents', label: 'Linked parents' },
@@ -220,13 +216,12 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
       const value = sort.key === 'date' ? recordDate : recordTime;
       return result.sort((a, b) => value(a).localeCompare(value(b)) * sort.dir);
     }
-    return sort
-      ? result.sort((a, b) =>
-          String(a[sort.key] ?? '').localeCompare(
-            String(b[sort.key] ?? ''), undefined, { numeric: true },
-          ) * sort.dir,
-        )
-      : result;
+    if (!sort) return config.resource === 'products' ? result.sort(childProductsFirst) : result;
+    return result.sort((a, b) =>
+      String(a[sort.key] ?? '').localeCompare(
+        String(b[sort.key] ?? ''), undefined, { numeric: true },
+      ) * sort.dir,
+    );
   }, [rows, query, status, sort, config.resource, salesFilters, locationFilterId]);
 
   function resetFilters() {
@@ -516,10 +511,43 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
       : <input readOnly={readOnly || (config.resource === 'products' && field.key === 'stockByLocation')}
         required={!['mobile', 'email', 'departure', 'arrival', 'stockByLocation', 'imageUrl', 'latitude', 'longitude'].includes(field.key)} type={field.type}
         min={field.min ?? (field.type === 'number' ? 0 : undefined)} max={field.max} step={field.step ?? (field.type === 'number' ? 'any' : undefined)}
-        value={config.resource === 'sales' && field.key === 'date' ? recordDate(modal.row) : config.resource === 'sales' && field.key === 'time' ? recordTime(modal.row) : modal.row[field.key] ?? ''}
+        value={modal.row[field.key] ?? ''}
         onChange={event => setModal({ ...modal, row: { ...modal.row, [field.key]: field.type === 'number' && event.target.value !== '' ? Number(event.target.value) : event.target.value } })} />}
       {config.resource === 'products' && field.key === 'imageUrl' && modal.row.imageUrl && <img className="product-image-preview" src={modal.row.imageUrl} alt={`${modal.row.name || 'Product'} preview`} />}
     </label>;
+  }
+
+  const salesProductOptions = useMemo(() => {
+    if (!isSales) return [];
+    const catalogByName = new Map(Object.values(productsById).map(product => [product.name, product]));
+    const names = rows.flatMap(row => String(row.product || '').split(',').map(name => name.trim())).filter(Boolean);
+    return [...new Set(names)].sort((left, right) =>
+      childProductsFirst(catalogByName.get(left), catalogByName.get(right)) || left.localeCompare(right));
+  }, [isSales, productsById, rows]);
+
+  const selectAllHeader = <th className="selection-column"><input aria-label="Select all visible" type="checkbox"
+    checked={visible.length > 0 && visible.every(row => selected.includes(row.id))}
+    onChange={event => setSelected(event.target.checked
+      ? [...new Set([...selected, ...visible.map(row => row.id)])]
+      : selected.filter(id => !visible.some(row => row.id === id)))} /></th>;
+  const selectionCell = (row, index) => <td className="selection-column"><input aria-label={`Select row ${index + 1}`} type="checkbox"
+    checked={selected.includes(row.id)}
+    onChange={event => setSelected(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))} /></td>;
+
+  function renderTableValue(field, row) {
+    if (isSales) return saleTableValue(field, row, productsById, () => open('view', row));
+    if (config.resource === 'products') return <ProductTableCell product={row} field={field} onShowParents={setParentDetails} />;
+    if (field === 'locationId') return row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—';
+    if (field !== 'status') return row[field] ?? '—';
+    if (config.resource !== 'promoters') {
+      return <span className={`status ${String(row.status).toLowerCase().replaceAll(' ', '-')}`}>{row.status}</span>;
+    }
+    const active = row.status === 'Active';
+    return <button type="button" className={`promoter-status-toggle ${active ? 'is-active' : 'is-inactive'}`}
+      aria-pressed={active} aria-label={`Set ${row.name} ${active ? 'inactive' : 'active'}`} title="Click to change status"
+      disabled={busy} onClick={() => togglePromoterStatus(row)}>
+      <span className="promoter-status-knob" aria-hidden="true" />{row.status}
+    </button>;
   }
 
   return <>
@@ -557,7 +585,7 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
             </select></label>
             <label>Product <select value={salesFilters.product} onChange={(event) => updateSalesFilter('product', event.target.value)}>
               <option value="">All products</option>
-              {[...new Set(rows.flatMap((row) => String(row.product || '').split(',').map((product) => product.trim())).filter(Boolean))].sort().map((item) => <option key={item}>{item}</option>)}
+              {salesProductOptions.map(item => <option key={item}>{item}</option>)}
             </select></label>
             <label>From date <input type="date" value={salesFilters.fromDate} onChange={(event) => updateSalesFilter('fromDate', event.target.value)} /></label>
             <label>To date <input type="date" value={salesFilters.toDate} onChange={(event) => updateSalesFilter('toDate', event.target.value)} /></label>
@@ -581,30 +609,31 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
       </div>
       <div ref={tableViewport} className="tablewrap" role="region" aria-label={config.title + ' table'} tabIndex={0}><table className={config.resource === 'products' ? 'catalog-table' : undefined}>
         <thead><tr>
-          <th className="selection-column"><input aria-label="Select all visible" type="checkbox" checked={visible.length > 0 && visible.every((row) => selected.includes(row.id))} onChange={(event) => setSelected(event.target.checked ? [...new Set([...selected, ...visible.map((row) => row.id)])] : selected.filter((id) => !visible.some((row) => row.id === id)))} /></th>
-          <th className="row-number-column">#</th>
-          {tableFields.map((field) => <th key={field.key}><button className="sort" onClick={() => { setSalesFilters((currentFilters) => ({ ...currentFilters, amountOrder: '' })); setSort({ key: field.key, dir: sort?.key === field.key ? -sort.dir : 1 }); }}>{field.label} <span>↕</span></button></th>)}
+          {!isSales && selectAllHeader}
+          <th className="row-number-column">{isSales ? 'Sr. no.' : '#'}</th>
+          {tableFields.map((field) => <th key={field.key}>{isSales && field.key === 'image' ? field.label :
+            <button className="sort" onClick={() => { setSalesFilters((currentFilters) => ({ ...currentFilters, amountOrder: '' })); setSort({ key: field.key, dir: sort?.key === field.key ? -sort.dir : 1 }); }}>{field.label} <span>↕</span></button>}</th>)}
           <th className="actions-column">Actions</th>
         </tr></thead>
         <tbody>
           {visible.map((row, index) => <tr key={row.id} className={selected.includes(row.id) ? 'selected' : ''}>
-            <td className="selection-column"><input aria-label={`Select row ${index + 1}`} type="checkbox" checked={selected.includes(row.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, row.id] : selected.filter((id) => id !== row.id))} /></td>
+            {!isSales && selectionCell(row, index)}
             <td className="row-number-column">{(current - 1) * size + index + 1}</td>
-            {tableFields.map((field) => <td key={field.key} className={config.resource === 'products' ? `catalog-col-${field.key}` : config.resource === 'sales' && field.key === 'product' ? 'sales-products-cell' : undefined}>{config.resource === 'products' ? <ProductTableCell product={row} field={field.key} onShowParents={setParentDetails} /> : config.resource === 'sales' && field.key === 'product' && Array.isArray(row.items) && row.items.length ? <SalesProductsCell sale={row} productsById={productsById} /> : config.resource === 'promoters' && field.key === 'status' ? <button type="button" className={`promoter-status-toggle ${row.status === 'Active' ? 'is-active' : 'is-inactive'}`} aria-pressed={row.status === 'Active'} aria-label={`Set ${row.name} ${row.status === 'Active' ? 'inactive' : 'active'}`} title="Click to change status" disabled={busy} onClick={() => togglePromoterStatus(row)}><span className="promoter-status-knob" aria-hidden="true" />{row.status}</button> : field.key === 'status' ? <span className={`status ${String(row[field.key]).toLowerCase().replaceAll(' ', '-')}`}>{row[field.key]}</span> : config.resource === 'sales' && field.key === 'orderNumber' && String(row[field.key] ?? '').length > 13 ? <span className="short-order-id" title={String(row[field.key])} aria-label={`Order ID ${row[field.key]}`}>{String(row[field.key]).slice(0, 13)}...</span> : config.resource === 'sales' && field.key === 'date' ? displayDate(row) : config.resource === 'sales' && field.key === 'time' ? displayTime(row) : field.key === 'locationId' ? row.location || locationOptions.find(location => location.id === row.locationId)?.name || row.locationId || '—' : row[field.key] ?? '—'}</td>)}
-            <td className="actions-column"><div className="actions">
-              <button title="View" aria-label="View" onClick={() => open('view', row)}><Eye /></button>
-              {canEditSales && config.resource === 'sales' && <button type="button" title="Edit sale" aria-label="Edit sale"
-                disabled={busy} onClick={() => setSaleToEdit(row)}><Pencil /></button>}
-              {config.resource === 'products' && <button title="Manage kiosk stock" aria-label={`Manage kiosk stock for ${row.name}`} disabled={busy || locationsLoading || !!locationError} onClick={() => openLocationStock(row)}><Warehouse /></button>}
-              {onExportAccess && <button title="Export login CSV" aria-label="Export login CSV for promoter" disabled={row.status !== 'Active'} onClick={() => onExportAccess(row)}><KeyRound /></button>}
-              {config.resource === 'promoters' && <button title="Set online password" aria-label={`Set online password for ${row.name}`} disabled={busy} onClick={() => setPasswordPromoter(row)}><LockKeyhole /></button>}
-              {config.resource === 'promoters' && row.coordinateRequest && <button type="button" className="coordinate-review-button"
-                aria-label={`Review location request for ${row.name}`} disabled={busy} onClick={() => setCoordinatePromoter(row)}><MapPin />Review location</button>}
-              {!protectedRecord && <><button title="Edit" aria-label="Edit" onClick={() => open('edit', row)}><Pencil /></button><button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button></>}
-              {config.resource === 'sales' && protectedRecord && <button title="Delete" aria-label="Delete" disabled={busy} onClick={() => remove([row.id])}><Trash2 /></button>}
-            </div></td>
+            {tableFields.map(({ key }) => <td key={key}
+              className={config.resource === 'products' ? `catalog-col-${key}` : isSales && key === 'product' ? 'sales-products-cell' : undefined}>
+              {renderTableValue(key, row)}
+            </td>)}
+            <td className="actions-column"><RowActions label={`More actions for ${row.name || row.orderNumber || 'row ' + ((current - 1) * size + index + 1)}`} items={[
+              { label: 'View details', icon: Eye, onSelect: () => open('view', row) },
+              canEditSales && config.resource === 'sales' && { label: 'Edit', icon: Pencil, disabled: busy, onSelect: () => setSaleToEdit(row) },
+              !protectedRecord && { label: 'Edit', icon: Pencil, disabled: busy, onSelect: () => open('edit', row) },
+              config.resource === 'products' && { label: 'Manage kiosk stock', icon: Warehouse, disabled: busy || locationsLoading || !!locationError, onSelect: () => openLocationStock(row) },
+              onExportAccess && { label: 'Export login CSV', icon: KeyRound, disabled: row.status !== 'Active', onSelect: () => onExportAccess(row) },
+              config.resource === 'promoters' && { label: 'Set online password', icon: LockKeyhole, disabled: busy, onSelect: () => setPasswordPromoter(row) },
+              config.resource === 'promoters' && row.coordinateRequest && { label: 'Review location request', icon: MapPin, disabled: busy, onSelect: () => setCoordinatePromoter(row) },
+            ]} /></td>
           </tr>)}
-          {!visible.length && <tr><td colSpan={tableFields.length + 3} className="empty">{loading ? 'Loading records…' : 'No records found'}</td></tr>}
+          {!visible.length && <tr><td colSpan={tableFields.length + (isSales ? 2 : 3)} className="empty">{loading ? 'Loading records…' : 'No records found'}</td></tr>}
         </tbody>
       </table></div>
       <footer className="pagination">
@@ -620,7 +649,8 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false 
     </React.Suspense>}
     {passwordPromoter && <PromoterPasswordDialog promoter={passwordPromoter} onClose={() => setPasswordPromoter(null)} />}
     {coordinatePromoter && <PromoterCoordinateDialog promoter={coordinatePromoter} onClose={() => setCoordinatePromoter(null)} onReviewed={() => void load()} />}
-    {modal && <div className="overlay" onClick={() => !busy && setModal(null)}>
+    {modal && isSales && modal.mode === 'view' && <SaleDetailsDialog sale={modal.row} productsById={productsById} onClose={() => setModal(null)} />}
+    {modal && !(isSales && modal.mode === 'view') && <div className="overlay" onClick={() => !busy && setModal(null)}>
       <section className="dialog" role="dialog" aria-modal="true" aria-label={config.singular} onClick={(event) => event.stopPropagation()}>
         <header><h2>{modal.mode === 'new' ? 'New' : modal.mode === 'edit' ? 'Edit' : 'View'} {config.singular}</h2><button aria-label="Close" onClick={() => setModal(null)} disabled={busy}><X /></button></header>
         <form onSubmit={save}>

@@ -1,13 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Pencil, Plus, Save, Search, X } from 'lucide-react';
 import { notificationSettings, request, updateProductMinimums } from '../core/api.js';
-import { childProductsFirst } from './productPricing.js';
+import { childProductsFirst, productRole } from './productPricing.js';
+import RowActions from '../shared/RowActions.jsx';
 import './settings.css';
 
 const scopes = [
   { key: 'minimumStock', label: 'Kiosk', description: 'Stock available at the kiosk.' },
   { key: 'backOfficeMinimumStock', label: 'Back office', description: 'Cartons converted to units, plus pieces.' },
   { key: 'totalMinimumStock', label: 'Total stock', description: 'Kiosk and back-office stock added together at each location.' },
+];
+const minimumCategories = [
+  { scope: scopes[0], role: 'PARENT', label: 'Kiosk · Parent product' },
+  { scope: scopes[0], role: 'CHILD', label: 'Kiosk · Child product' },
+  { scope: scopes[1], role: 'PARENT', label: 'Back office · Parent product' },
+  { scope: scopes[1], role: 'CHILD', label: 'Back office · Child product' },
+  { scope: scopes[2], label: 'Combined stock' },
 ];
 const providers = [
   { key: 'GMAIL', label: 'Gmail' },
@@ -196,42 +204,52 @@ function EmailSettings() {
 
 function MinimumDialog({ productList, rule, onClose, onSaved }) {
   const dialog = useRef(null);
+  const [categoryIndex, setCategoryIndex] = useState(() => rule ? minimumCategories.findIndex(({ scope, role }) =>
+    scope === rule.scope && (!role || role === productRole(rule.product))) : 0);
   const [productId, setProductId] = useState(rule?.product.id || '');
-  const [scopeKey, setScopeKey] = useState(rule?.scope.key || scopes[0].key);
+  const [locationId, setLocationId] = useState(rule?.site?.locationId || '');
   const [quantity, setQuantity] = useState(rule ? String(rule.quantity) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const product = productList.find(row => row.id === productId);
-  const scope = scopes.find(option => option.key === scopeKey);
-  const current = product?.[scopeKey] || 0;
+  const { scope, role } = minimumCategories[categoryIndex];
+  const scopeKey = scope.key;
+  const eligible = productList.filter(row => (!role || productRole(row) === role) &&
+    (scope !== scopes[1] || tracksOffice(row) || row.id === rule?.product.id));
+  const product = eligible.find(row => row.id === productId);
+  const site = product?.locationStocks?.find(row => row.locationId === locationId);
+  const override = site?.minimumOverrides?.[scopeKey];
+  const defaultAmount = product?.[scopeKey] ?? 0;
+  const current = site ? override : defaultAmount;
   const amount = Number(quantity);
   const valid = product && quantity !== '' && Number.isInteger(amount) && amount >= 0 && amount <= 2147483647 && amount !== current;
   useEffect(() => { dialog.current.showModal(); }, []);
 
   function selectProduct(id) {
-    const selected = productList.find(row => row.id === id);
-    const key = scopeKey === 'backOfficeMinimumStock' && (!selected || !tracksOffice(selected)) ? scopes[0].key : scopeKey;
+    const selected = eligible.find(row => row.id === id);
     setProductId(id);
-    setScopeKey(key);
-    setQuantity(selected?.[key] ? String(selected[key]) : '');
+    setLocationId('');
+    setQuantity(selected ? String(selected[scopeKey] ?? 0) : '');
     setError('');
   }
 
-  function selectScope(key) {
-    setScopeKey(key);
-    setQuantity(product?.[key] ? String(product[key]) : '');
+  function selectLocation(id) {
+    const selected = product.locationStocks?.find(row => row.locationId === id);
+    setLocationId(id);
+    setQuantity(String(selected?.minimumOverrides?.[scopeKey] ?? defaultAmount));
     setError('');
   }
 
-  async function save(event) {
-    event.preventDefault();
-    if (!valid) return;
+  async function save(inherit = false) {
+    if (busy || (inherit ? override == null : !valid)) return;
     setBusy(true);
     setError('');
     try {
-      const updated = await updateProductMinimums(product.id, { [scopeKey]: amount });
+      const updated = await updateProductMinimums(product.id, {
+        ...(site && { locationId }),
+        [scopeKey]: inherit ? null : amount,
+      });
       dialog.current?.close();
-      onSaved(updated, amount ? 'Stock minimum saved.' : 'Stock minimum turned off.');
+      onSaved(updated, inherit ? 'This location now uses the default minimum.' : 'Stock minimum saved.');
     } catch (failure) {
       setError(failure.message);
       setBusy(false);
@@ -241,26 +259,34 @@ function MinimumDialog({ productList, rule, onClose, onSaved }) {
   return <dialog className="dialog settings-dialog" ref={dialog} aria-labelledby="minimum-dialog-title" onClose={onClose}
     onCancel={event => { if (busy) event.preventDefault(); }}>
     <header><div><h2 id="minimum-dialog-title">{rule ? 'Edit stock minimum' : 'Add stock minimum'}</h2>
-      <p>Set the alert threshold for a product at each location.</p></div>
+      <p>Set a default for all locations or an override for one location.</p></div>
       <button type="button" aria-label="Close" disabled={busy} onClick={() => dialog.current.close()}><X /></button>
     </header>
-    <form onSubmit={save}>
+    <form onSubmit={event => { event.preventDefault(); void save(); }}>
       <fieldset className="settings-fields settings-dialog-fields" disabled={busy}>
-        <label>Product<select autoFocus required value={productId} disabled={Boolean(rule)} onChange={event => selectProduct(event.target.value)}>
+        <label>Warning category<select autoFocus value={categoryIndex} disabled={Boolean(rule)} onChange={event => {
+          setCategoryIndex(Number(event.target.value));
+          selectProduct('');
+        }}>
+          {minimumCategories.map((option, index) => <option value={index} key={option.label}>{option.label}</option>)}
+        </select></label>
+        <label>Product<select required value={productId} disabled={Boolean(rule)} onChange={event => selectProduct(event.target.value)}>
           <option value="">Choose a product</option>
-          {productList.map(row => <option value={row.id} key={row.id}>{row.name}{row.sku ? ' · ' + row.sku : ''}</option>)}
+          {eligible.map(row => <option value={row.id} key={row.id}>{row.name}{row.sku ? ' · ' + row.sku : ''}</option>)}
         </select></label>
-        <label>Stock area<select value={scopeKey} disabled={Boolean(rule)} onChange={event => selectScope(event.target.value)}>
-          {scopes.map(option => <option value={option.key} key={option.key}
-            disabled={option.key === 'backOfficeMinimumStock' && (!product || !tracksOffice(product))}>{option.label}</option>)}
-        </select></label>
+        {scope !== scopes[2] && <label>Location<select value={locationId} disabled={!product || Boolean(rule)} onChange={event => selectLocation(event.target.value)}>
+          <option value="">All locations (default)</option>
+          {product?.locationStocks?.map(row => <option value={row.locationId} key={row.locationId}>{row.locationName}</option>)}
+        </select></label>}
         <p className="settings-hint">{scope.description}</p>
+        {site && <p className="settings-hint">Default minimum: {formatNumber.format(defaultAmount)}. {override == null ? 'This location uses the default.' : 'This location has its own minimum.'}</p>}
         <label>Minimum {product?.role === 'CHILD' ? 'minis' : 'units'}<input type="number" required step="1" min="0" max="2147483647"
           value={quantity} placeholder="Enter minimum quantity" onChange={event => setQuantity(event.target.value)} /></label>
         <p className="settings-hint">Set to 0 to turn off this alert. Alerts start at or below the minimum.</p>
         <Status error={error} />
       </fieldset>
       <footer><button type="button" className="plain" disabled={busy} onClick={() => dialog.current.close()}>Cancel</button>
+        {override != null && <button type="button" className="plain" disabled={busy} onClick={() => void save(true)}>Use default</button>}
         <button type="submit" className="blue" disabled={busy || !valid}>{busy ? 'Saving…' : 'Save minimum'}</button></footer>
     </form>
   </dialog>;
@@ -284,12 +310,16 @@ function MinimumStockSettings() {
   }, [reload]);
 
   const term = query.trim().toLowerCase();
-  const rules = (products || []).flatMap(product => scopes.filter(scope => product[scope.key] > 0)
-    .map(scope => ({ product, scope, quantity: product[scope.key] })));
-  const matching = rules.filter(({ product, scope }) => `${product.name} ${product.sku} ${scope.label}`.toLowerCase().includes(term));
+  const rules = (products || []).flatMap(product => scopes.flatMap(scope => [
+    ...(product[scope.key] > 0 ? [{ product, scope, quantity: product[scope.key] }] : []),
+    ...(product.locationStocks || []).filter(site => site.minimumOverrides?.[scope.key] != null)
+      .map(site => ({ product, scope, site, quantity: site.minimumOverrides[scope.key] })),
+  ]));
+  const matching = rules.filter(({ product, scope, site }) =>
+    `${product.name} ${product.sku} ${scope.label} ${product.role} ${site?.locationName ?? 'All locations'}`.toLowerCase().includes(term));
 
   return <section className="settings-section settings-stock" aria-label="Stock minimums">
-    <SectionTitle title="Stock minimums" description="Manage alert thresholds by product and stock area.">
+    <SectionTitle title="Stock minimums" description="Manage warning thresholds by stock area, product type, and location.">
       <button type="button" className="blue" disabled={!products?.length} onClick={() => { setMessage(''); setEditor({}); }}>
         <Plus aria-hidden="true" />Add minimum
       </button>
@@ -298,20 +328,22 @@ function MinimumStockSettings() {
       !products ? <p role="status">Loading products…</p> : <>
         {rules.length > 0 && <div className="settings-table-tools">
           <label className="search-field settings-search"><Search aria-hidden="true" />
-            <input type="search" aria-label="Search stock minimums" placeholder="Search product, SKU, or area"
+            <input type="search" aria-label="Search stock minimums" placeholder="Search product, SKU, area, or location"
               value={query} onChange={event => setQuery(event.target.value)} />
           </label>
           <span>{formatNumber.format(matching.length)} {matching.length === 1 ? 'minimum' : 'minimums'}</span>
         </div>}
         {matching.length > 0 ? <div className="tablewrap settings-table" tabIndex={0} role="region" aria-label="Configured stock minimums">
           <table>
-            <thead><tr><th scope="col">Product</th><th scope="col">Stock area</th><th scope="col">Minimum</th><th scope="col"><span className="settings-sr-only">Actions</span></th></tr></thead>
-            <tbody>{matching.map(rule => <tr key={rule.product.id + '/' + rule.scope.key}>
+            <thead><tr><th scope="col">Product</th><th scope="col">Stock area</th><th scope="col">Location</th><th scope="col">Minimum</th><th scope="col"><span className="settings-sr-only">Actions</span></th></tr></thead>
+            <tbody>{matching.map(rule => <tr key={JSON.stringify([rule.product.id, rule.scope.key, rule.site?.locationId])}>
               <td><strong>{rule.product.name}</strong><small>{rule.product.sku}{rule.product.status === 'Inactive' ? ' · Inactive' : ''}</small></td>
               <td><span className="settings-area" data-area={rule.scope.key}>{rule.scope.label}</span></td>
+              <td>{rule.site?.locationName ?? 'All locations (default)'}</td>
               <td><strong>{formatNumber.format(rule.quantity)}</strong> {rule.product.role === 'CHILD' ? 'minis' : 'units'}</td>
-              <td><button type="button" className="plain settings-edit" aria-label={'Edit ' + rule.scope.label + ' minimum for ' + rule.product.name}
-                onClick={() => { setMessage(''); setEditor({ rule }); }}><Pencil aria-hidden="true" />Edit</button></td>
+              <td><RowActions label={`More actions for ${rule.scope.label} minimum for ${rule.product.name} at ${rule.site?.locationName ?? 'all locations'}`} items={[
+                { label: 'Edit', icon: Pencil, onSelect: () => { setMessage(''); setEditor({ rule }); } },
+              ]} /></td>
             </tr>)}</tbody>
           </table>
         </div> : <div className="settings-empty">{term ? 'No minimums match your search.' : 'No stock minimums configured.'}</div>}
@@ -325,9 +357,10 @@ function MinimumStockSettings() {
   </section>;
 }
 
-export default function SettingsPage() {
+export default function SettingsPage({ navigation }) {
   return <>
     <div className="pagehead"><div><h1>Settings</h1><p>Manage stock thresholds, email delivery, and report schedules.</p></div></div>
+    {navigation}
     <div className="settings-page">
       <div className="panel settings-surface">
         <EmailSettings />

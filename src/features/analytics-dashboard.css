@@ -107,7 +107,16 @@
 
 .dashboard-chart-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 12px; }
 .dashboard-trend > .dashboard-chart-tools { justify-content: space-between; min-height: 34px; }
-.dashboard-widget-units { --timeline-height: 126px; }
+.dashboard-widget-units { --timeline-height: 144px; }
+.dashboard-chart-tools.dashboard-inventory-toolbar { display: flex; align-items: flex-end; min-height: 54px; }
+.dashboard-low-stock-filters label:has(select) { flex: 1 1 114px; }
+.dashboard-low-stock-filters select { width: 100%; }
+.dashboard-units-total { display: flex; align-items: center; min-height: 34px; }
+.dashboard-inventory-plot { display: grid; align-content: center; min-height: 176px; min-width: 0; }
+.dashboard-inventory-caption { margin: 8px 0 0; color: var(--muted); font-size: 11px; }
+.dashboard-stock-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; }
+.dashboard-stock-pagination .dashboard-inventory-caption { flex: 1; margin: 0; }
+.dashboard-stock-pagination button { min-height: 30px; padding: 4px 8px; font-size: 12px; }
 .dashboard-panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 .dashboard-panel-actions select { min-height: 32px; padding-block: 4px; font-size: 12px; max-width: 160px; }
 .dashboard-paired-chart { display: flex; flex-direction: column; }
@@ -286,8 +295,8 @@
 .dashboard-share-members li > strong { flex: none; }
 .dashboard-stock-balance { color: var(--muted); font-size: 12px; }
 .dashboard-stock-balance strong { color: var(--ink); }
-.dashboard-filter-fields .dashboard-stock-warning-toggle { display: flex; align-items: center; gap: 6px; min-height: 34px; }
-.dashboard-filter-fields .dashboard-stock-warning-toggle input { width: auto; min-height: 0; margin: 0; }
+.dashboard-inventory-toolbar .dashboard-stock-warning-toggle { display: flex; align-items: center; gap: 6px; min-height: 34px; }
+.dashboard-inventory-toolbar .dashboard-stock-warning-toggle input { flex: none; width: auto; min-height: 0; margin: 0; }
 .dashboard-stock-legend { margin-top: 8px; color: var(--muted); font-size: 11px; }
 .dashboard-stock-legend span::before { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--mint-bar); content: ""; }
 @media (max-width: 820px) {

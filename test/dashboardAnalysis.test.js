@@ -3,6 +3,16 @@ import test from 'node:test';
 import { saleDateKey, saleTimeKey } from '../src/core/businessTime.js';
 import { analyzePresence, analyzeSales, analyzeStock, analyzeStockHistory, analyzeUnitsSold, analyzeProductTrend, productPerformancePacks, dashboardLocationScope, inventoryProductStock, dayDate, latestProductSaleDate, offsetDate, prepareDashboardSales, rangeLength, shareBreakdown } from '../src/features/dashboardAnalysis.js';
 
+test('stock chart legend can rank location balances from lowest to highest', () => {
+  const rows = [
+    { id: 'pack/a', name: 'Pack', detail: 'Kiosk A', value: 30 },
+    { id: 'pack/b', name: 'Pack', detail: 'Kiosk B', value: 2 },
+    { id: 'mini/a', name: 'Mini', detail: 'Kiosk A', value: 5 },
+  ];
+  const { slices } = shareBreakdown(rows, undefined, true);
+  assert.deepEqual(slices.map(row => [row.id, row.value]), [['pack/b', 2], ['mini/a', 5], ['pack/a', 30]]);
+});
+
 test('inventory pie totals available quantity and identifies low stock and recorded zeros', () => {
   const products = [{ id: 'p', name: 'Mini', role: 'CHILD', status: 'Active', unitsPerBox: 10,
     minimumStock: 5, backOfficeMinimumStock: 15, locationStocks: [
@@ -23,6 +33,18 @@ test('inventory pie totals available quantity and identifies low stock and recor
   assert.equal(office.value, 31);
   assert.equal(office.low, true);
   assert.equal(office.balances[0].stock, 15n);
+});
+
+test('location stock minimums override defaults independently in each stock area', () => {
+  const products = [{ id: 'pack', name: 'Pack', status: 'Active', unitsPerBox: 10,
+    minimumStock: 10, backOfficeMinimumStock: 8, locationStocks: [
+      { locationId: 'a', stock: 9, minimumOverrides: { minimumStock: 0, backOfficeMinimumStock: 10 } },
+      { locationId: 'b', stock: 9 },
+    ] }];
+  const officeStocks = ['a', 'b'].map(locationId => ({ locationId, productId: 'pack', pcs: 9 }));
+  assert.deepEqual(analyzeStock(products).balances.map(row => [row.minimum, row.status]), [[0, 'in'], [10, 'low']]);
+  assert.equal(inventoryProductStock(products, { kiosk: 'a', officeStocks })[0].low, true);
+  assert.equal(inventoryProductStock(products, { kiosk: 'b', officeStocks })[0].low, false);
 });
 
 test('stock lists show child products before parent products', () => {

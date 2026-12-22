@@ -67,8 +67,8 @@ export default function AccessExport({candidate,revision,onClose}){
             <button type="button" className="plain" onClick={()=>setSelected(products.map(product=>product.id))}>Select all</button>
             <button type="button" className="plain" onClick={()=>setSelected([])}>Clear selection</button>
             {!products.length&&<p>No active sale products are available at this promoter’s location.</p>}
-            {parents.length>0&&<><p className="access-child-note">Parent packs ({parents.length})</p>{productChoices(parents)}</>}
             {children.length>0&&<><p className="access-child-note">Child products ({children.length})</p>{productChoices(children)}</>}
+            {parents.length>0&&<><p className="access-child-note">Parent packs ({parents.length})</p>{productChoices(parents)}</>}
             {includedProducts.length>selected.length&&<p className="access-child-note">{includedProducts.length} products will be included, including linked parent packs or children needed for the selected products.</p>}
           </fieldset>
           <footer className="access-export-actions"><button type="button" className="plain" onClick={onClose} disabled={busy}>Cancel</button><button className="blue" disabled={busy||!selected.length}><Download/>{busy?'Creating CSV...':'Download login CSV'}</button></footer>

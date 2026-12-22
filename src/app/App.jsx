@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Store, ShoppingCart, Package, Users, MapPin, PanelLeftClose, PanelLeftOpen, LogOut, UserCircle, Lock, Eye, EyeOff, LayoutDashboard, Warehouse, ShieldCheck, ClipboardList, ChevronDown, ScanLine, Moon, Sun, Images, DatabaseBackup, Settings, ChartNoAxesCombined } from 'lucide-react';
+import {
+  Boxes, BriefcaseBusiness, CalendarCheck, ChevronDown, ClipboardCheck, ContactRound,
+  DatabaseBackup, Eye, EyeOff, FileChartColumn, History, Images, LayoutDashboard, Lock,
+  LogOut, MapPin, MessageSquareWarning, Moon, Package, PanelLeftClose, PanelLeftOpen,
+  ReceiptIndianRupee, Route, Settings, ShieldCheck, SlidersHorizontal, Store, Sun,
+  UserCircle, UsersRound, Warehouse, ChartNoAxesCombined,
+} from 'lucide-react';
 import { login, logout, restoreSession } from '../core/api.js';
 import { modules } from '../features/modules.js';
 import CrudPage from '../shared/CrudPage.jsx';
@@ -22,13 +28,24 @@ import { businessDateKey } from '../core/businessTime.js';
 import { titles as trackers } from '../features/fieldCalendar.js';
 import useTheme from './useTheme.js';
 
-const icons = { locations: MapPin, sales: ShoppingCart, products: Package, promoters: Users, presence: ScanLine };
+const icons = { locations: MapPin, sales: ReceiptIndianRupee, products: Package, presence: BriefcaseBusiness };
 const inventoryViews = { inventory: 'back-office', 'inventory-back-office': 'back-office', 'inventory-kiosk': 'kiosk' };
 const compactSidebarQuery = '(max-width: 760px)';
 const superAdminPages = ['users', 'field-users', 'admins', 'events', 'backup', 'settings', 'inventory-management'];
 const FieldTrackers = React.lazy(() => import('../features/FieldTrackers.jsx'));
 const financePages = ['finance-dashboard', 'finance'];
 const fieldPages = ['field-dashboard', ...Object.keys(trackers)];
+const employerSections = [
+  ['presence', 'Attendance', CalendarCheck],
+  ['promoters', 'Promoters', UsersRound],
+  ['promoter-photos', 'Photos', Images],
+  ['promoter-issues', 'Issues', MessageSquareWarning],
+];
+const settingsSections = [
+  ['settings', 'General', SlidersHorizontal],
+  ['events', 'Event Management', History],
+  ['backup', 'Backup', DatabaseBackup],
+];
 
 function NavLink({ page, value, icon: Icon, children }) {
   const current = page === value;
@@ -36,6 +53,13 @@ function NavLink({ page, value, icon: Icon, children }) {
     aria-current={current ? 'page' : undefined} title={children}>
     <Icon aria-hidden="true" /><span>{children}</span>
   </a>;
+}
+
+function SectionNavigation({ label, page, sections }) {
+  return <nav className="section-navigation" aria-label={label}>
+    {sections.map(([value, title, icon]) =>
+      <NavLink key={value} page={page} value={value} icon={icon}>{title}</NavLink>)}
+  </nav>;
 }
 
 function InventoryMenu({ view, collapsed }) {
@@ -54,16 +78,16 @@ function InventoryMenu({ view, collapsed }) {
     <button type="button" className={`inventory-nav-toggle${view ? ' active' : ''}`} title="Inventory"
       aria-label="Inventory" aria-expanded={expanded} aria-controls="inventory-nav-links"
       onClick={() => setExpanded(open => !open)}>
-      <Warehouse /><span>Inventory</span><ChevronDown className="inventory-nav-chevron" />
+      <Boxes aria-hidden="true" /><span>Inventory</span><ChevronDown className="inventory-nav-chevron" aria-hidden="true" />
     </button>
     <div id="inventory-nav-links" className="inventory-nav-links" hidden={!expanded}>
       <a href="#inventory-back-office" title="Back-office inventory" aria-current={view === 'back-office' ? 'page' : undefined}
         className={view === 'back-office' ? 'active' : ''} onClick={() => { if (collapsed) setExpanded(false); }}>
-        <Package /><span>Back-office inventory</span>
+        <Warehouse aria-hidden="true" /><span>Back-office inventory</span>
       </a>
       <a href="#inventory-kiosk" title="Kiosk inventory" aria-current={view === 'kiosk' ? 'page' : undefined}
         className={view === 'kiosk' ? 'active' : ''} onClick={() => { if (collapsed) setExpanded(false); }}>
-        <Store /><span>Kiosk inventory</span>
+        <Store aria-hidden="true" /><span>Kiosk inventory</span>
       </a>
     </div>
   </div>;
@@ -182,6 +206,10 @@ export default function App() {
   const page = managerPages ? (managerPages.includes(active) ? active : managerPages[0]) :
     ((superAdminPages.includes(active) && !isSuperAdmin) || (active === 'finance' && !canUseFinance)) ? 'dashboard' : active;
   const inventoryView = inventoryViews[page];
+  const employerPage = employerSections.some(([value]) => value === page);
+  const settingsPage = settingsSections.some(([value]) => value === page);
+  const employerNavigation = <SectionNavigation label="Employer sections" page={page} sections={employerSections} />;
+  const settingsNavigation = <SectionNavigation label="Settings sections" page={page} sections={settingsSections} />;
   const workspace = (fieldPages.includes(page) || page === 'field-users') ? 'field_ops' : financePages.includes(page) ? 'finance' : 'operations';
   const WorkspaceIcon = workspace === 'field_ops' ? MapPin : workspace === 'finance' ? ChartNoAxesCombined : LayoutDashboard;
   const imported = () => setRevision(value => value + 1);
@@ -212,33 +240,28 @@ export default function App() {
       }}>
         {workspace === 'finance' ? <>
             <NavLink page={page} value="finance-dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
-            <NavLink page={page} value="finance" icon={ChartNoAxesCombined}>Reports &amp; imports</NavLink>
+            <NavLink page={page} value="finance" icon={FileChartColumn}>Reports &amp; imports</NavLink>
           </> :
           workspace === 'field_ops' ? <>
             {!isBrandManager && <NavLink page={page} value="field-dashboard" icon={LayoutDashboard}>Dashboard</NavLink>}
             <div className="navlabel">Trackers</div>
-            {!isBrandManager && <NavLink page={page} value="travel" icon={MapPin}>ASM Travel</NavLink>}
-            <NavLink page={page} value="visibility" icon={Store}>Store Visibility</NavLink>
-            {isSuperAdmin && <NavLink page={page} value="field-users" icon={Users}>Profiles</NavLink>}
+            {!isBrandManager && <NavLink page={page} value="travel" icon={Route}>ASM Travel</NavLink>}
+            <NavLink page={page} value="visibility" icon={Eye}>Store Visibility</NavLink>
+            {isSuperAdmin && <NavLink page={page} value="field-users" icon={ContactRound}>Profiles</NavLink>}
           </> : <>
         <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
         <div className="navlabel">Operations</div>
-        {Object.entries(modules).filter(([key]) => !managerPages || managerPages.includes(key)).map(([key, module]) =>
+        {Object.entries(modules).filter(([key]) => key !== 'promoters' && (!managerPages || managerPages.includes(key))).map(([key, module]) =>
           <React.Fragment key={key}>
             {key === 'products' && <InventoryMenu view={inventoryView} collapsed={collapsed} />}
-            <NavLink page={page} value={key} icon={icons[key]}>{module.title}</NavLink>
+            <NavLink page={employerPage ? 'presence' : page} value={key} icon={icons[key]}>{module.title}</NavLink>
           </React.Fragment>
         )}
-        {!isInventoryManager && <NavLink page={page} value="promoter-photos" icon={Images}>Promoter Photos</NavLink>}
-        {!isInventoryManager && <NavLink page={page} value="promoter-issues" icon={ClipboardList}>Promoter Issues</NavLink>}
         {isSuperAdmin && <>
+          <NavLink page={page} value="inventory-management" icon={ClipboardCheck}>Management</NavLink>
           <div className="navlabel">Administration</div>
-          <NavLink page={page} value="inventory-management" icon={ChartNoAxesCombined}>Inventory Management</NavLink>
-          <NavLink page={page} value="users" icon={Users}>Users</NavLink>
           <NavLink page={page} value="admins" icon={ShieldCheck}>Admins</NavLink>
-          <NavLink page={page} value="events" icon={ClipboardList}>Event Management</NavLink>
-          <NavLink page={page} value="backup" icon={DatabaseBackup}>Backup</NavLink>
-          <NavLink page={page} value="settings" icon={Settings}>Settings</NavLink>
+          <NavLink page={settingsPage ? 'settings' : page} value="settings" icon={Settings}>Settings</NavLink>
         </>}
         </>}
       </nav>
@@ -264,14 +287,17 @@ export default function App() {
         page === 'admins' ? <AdminsPage key="admins" /> :
         page === 'users' || page === 'field-users' ? <AdminsPage key={page} mobile fieldOnly={page === 'field-users'} /> :
         page === 'inventory-management' ? <InventoryManagementPage key={user.id} /> :
-        page === 'backup' ? <BackupPage key={user.id} /> :
-        page === 'settings' ? <SettingsPage key={user.id} /> :
-        page === 'events' ? <EventManagementPage onImported={imported} /> :
-        page === 'presence' ? <PresencePage /> :
-        page === 'promoter-issues' ? <React.Suspense fallback={<p>Loading issues...</p>}><PromoterIssues /></React.Suspense> :
-        page === 'promoter-photos' ? <PromoterPhotosPage /> :
+        page === 'backup' ? <BackupPage key={user.id} navigation={settingsNavigation} /> :
+        page === 'settings' ? <SettingsPage key={user.id} navigation={settingsNavigation} /> :
+        page === 'events' ? <EventManagementPage onImported={imported} navigation={settingsNavigation} /> :
+        page === 'presence' ? <PresencePage navigation={employerNavigation} /> :
+        page === 'promoter-issues' ? <React.Suspense fallback={<>{employerNavigation}<p role="status">Loading issues…</p></>}>
+          <PromoterIssues navigation={employerNavigation} />
+        </React.Suspense> :
+        page === 'promoter-photos' ? <PromoterPhotosPage navigation={employerNavigation} /> :
         inventoryView ? <InventoryPage key={`inventory-${revision}`} view={inventoryView} /> : <>
-          <div className="pagehead"><h1>{modules[page].title}</h1></div>
+          <div className="pagehead"><h1>{employerPage ? 'Employer' : modules[page].title}</h1></div>
+          {employerPage && employerNavigation}
           {page === 'sales' && <SqlImport onImported={imported} />}
           <CrudPage key={`${page}-${revision}`} config={modules[page]}
             canEditSales={page === 'sales' && isSuperAdmin}

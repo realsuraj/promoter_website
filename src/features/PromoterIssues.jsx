@@ -83,11 +83,12 @@ function IssueList({resolved}) {
   </>;
 }
 
-export default function PromoterIssues() {
+export default function PromoterIssues({ navigation }) {
   const [resolved,setResolved] = useState(false);
   const [revision,refresh] = useState(0);
   return <>
-    <div className="pagehead"><h1>Promoter Issues</h1></div>
+    <div className="pagehead"><h1>Employer</h1></div>
+    {navigation}
     <div className="photo-toolbar">
       {[false,true].map(value=><button key={String(value)} aria-pressed={resolved===value}
         className={resolved===value?'':'plain'} onClick={()=>setResolved(value)}>{value?'Resolved':'Open'}</button>)}

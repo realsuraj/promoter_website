@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { DatabaseBackup, Download, Upload } from 'lucide-react';
 import { fullBackup } from '../core/api.js';
 
-export default function BackupPage() {
+export default function BackupPage({ navigation }) {
   const [backup, setBackup] = useState(undefined);
   const [starting, setStarting] = useState(false);
   const [statusError, setStatusError] = useState('');
@@ -51,10 +51,11 @@ export default function BackupPage() {
   return <>
     <div className="pagehead">
       <div>
-        <h1>Database backup</h1>
+        <h1>Settings</h1>
         <p>Create and download a PostgreSQL .dump file.</p>
       </div>
     </div>
+    {navigation}
     <section className="panel" aria-label="Database backup">
       <div className="toolbar">
         <button type="button" className="blue" disabled={preparing || backup === undefined} onClick={createBackup}>

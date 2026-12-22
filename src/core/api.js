@@ -122,10 +122,6 @@ export function recordProductPhysicalCount(product, count) {
   return request('/admin/products/' + encodeURIComponent(product.id) + '/physical-count', 'POST', count);
 }
 
-export function updateProductMinimumStock(product, minimumStock) {
-  return updateProductMinimums(product.id, { minimumStock });
-}
-
 export function updateProductMinimums(productId, quantities) {
   return request('/admin/products/' + encodeURIComponent(productId) + '/minimum-stock', 'PATCH', quantities);
 }
@@ -141,11 +137,8 @@ export const notificationSettings = {
 const backOfficePath = '/admin/back-office-inventory';
 export const backOfficeInventory = {
   list: () => request(backOfficePath),
-  setBoxSize: (productId, unitsPerBox, expectedUnitsPerBox) => request(
-    `${backOfficePath}/products/${encodeURIComponent(productId)}/box-size`, 'PUT', { unitsPerBox, expectedUnitsPerBox }),
   setStock: (locationId, productId, stock) => request(
     `${backOfficePath}/locations/${encodeURIComponent(locationId)}/products/${encodeURIComponent(productId)}/stock`, 'PUT', stock),
-  send: body => request(backOfficePath + '/transfers', 'POST', body),
 };
 
 export async function login(username, password) {

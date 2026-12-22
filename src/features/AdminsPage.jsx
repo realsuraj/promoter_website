@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { KeyRound, Pencil, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
+import { Eye, KeyRound, Pencil, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { repository, request } from '../core/api.js';
+import RowActions from '../shared/RowActions.jsx';
 
 const roleNames = { PROMOTER: 'Promoter', SUPER_ADMIN: 'Super admin', ADMIN: 'Admin', PROMOTER_MANAGER: 'Promoter manager', INVENTORY_MANAGER: 'Inventory manager', FINANCE: 'Finance', HO: 'HO', BRAND_MANAGER: 'Brand Manager', ASM: 'Area Sales Manager' };
 const assignableRoles = ['PROMOTER_MANAGER', 'INVENTORY_MANAGER', 'FINANCE'];
@@ -102,10 +103,12 @@ export default function AdminsPage({ mobile = false, fieldOnly = false }) {
             {roleNames[admin.role] ?? admin.role}
           </span></td>
           {mobile && <td>{admin.status}</td>}
-          <td>{admin.role === 'PROMOTER' ? <a href="#promoters">Profile</a> : <button type="button" className="plain" aria-label={'Edit ' + admin.name} onClick={() => openEditor(admin)}>
-            <Pencil aria-hidden="true" />Edit
-          </button>}
-          {mobile && <button className="plain" type="button" onClick={() => { setReset({...admin, password: ''}); setFormError(''); setMessage(''); }}><KeyRound />Reset password</button>}</td>
+          <td><RowActions label={`More actions for ${admin.name}`} items={[
+            admin.role === 'PROMOTER'
+              ? { label: 'View profile', icon: Eye, onSelect: () => { window.location.hash = 'promoters'; } }
+              : { label: 'Edit', icon: Pencil, onSelect: () => openEditor(admin) },
+            mobile && { label: 'Reset password', icon: KeyRound, onSelect: () => { setReset({...admin, password: ''}); setFormError(''); setMessage(''); } },
+          ]} /></td>
         </tr>)}
         {!visible.length && <tr><td colSpan={mobile ? 6 : 5} className="empty">{loading ? 'Loading accounts…' : query || roleFilter ? 'No accounts match your filters.' : 'No accounts found.'}</td></tr>}
         </tbody>

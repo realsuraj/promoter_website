@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, List, Plus, RefreshCw, X, Pencil } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Eye, List, Plus, RefreshCw, X, Pencil } from 'lucide-react';
 import { request } from '../core/api.js';
+import RowActions from '../shared/RowActions.jsx';
 import { businessDateKey } from '../core/businessTime.js';
 import { asmKey, calendar, dates, displayMonthCount, displayPeriod, examples, filterRows, monthDays, monthRows, months, pad, statuses, titles, tone, weeks } from './fieldCalendar.js';
 import { indiaCities, indiaStates } from './indiaLocations.js';
@@ -101,7 +102,9 @@ function Sheet({rows,travel,open}) {
     <td>{pad(row.serial)}</td>{!travel && <td>{row.brand}</td>}<td>{row.asmName}</td><td>{row.city}</td>
     {travel?<td>{row.purpose}</td>:<><td>{row.store}</td><td>{row.displayType}</td><td>{row.hasPhoto?'Yes':'—'}</td></>}
     <td>{row.start}</td><td>{row.end}</td><td><Status value={row.status}/></td>
-    <td><button type="button" onClick={()=>open(row)}>Open</button></td>
+    <td><RowActions label={`More actions for record ${pad(row.serial)}`} items={[
+      { label: 'View details', icon: Eye, onSelect: () => open(row) },
+    ]} /></td>
   </tr>)}</tbody></table></div>;
 }
 

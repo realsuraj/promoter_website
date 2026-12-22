@@ -10,16 +10,13 @@
 .inventory-review-table tr:nth-child(even) { background: var(--row-stripe); }
 .inventory-review-table tr:hover { background: var(--row-hover); }
 .inventory-review-low { color: var(--danger); font-weight: 650; }
-.inventory-review-increase { color: var(--mint-ink); font-weight: 650; }
 .inventory-review-tag { display: inline-block; padding: 4px 8px; border-radius: 5px; background: var(--field); font-size: 12px; }
 .inventory-review-pagination { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 12px; }
 .inventory-review-pagination > span { color: var(--muted); margin-right: auto; font-size: 12px; }
-.inventory-review-ledger td { white-space: normal; }
-.inventory-review-ledger td:first-child { white-space: nowrap; }
-.inventory-review-change { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(120px, 2fr) auto; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--soft-line); font-size: 12px; min-width: 300px; overflow-wrap: anywhere; }
-.inventory-review-change:last-child { border-bottom: 0; }
-.inventory-review-change strong { color: var(--muted); }
 .inventory-reconciliation-table { max-height: 480px; }
+.inventory-review .stock-view-heading { align-items: center; flex-wrap: wrap; }
+.inventory-reconciliation-table td:first-child { position: sticky; left: 0; background: var(--surface); }
+.inventory-reconciliation-table th:first-child { left: 0; z-index: 2; }
 .manager-dashboard-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .manager-dashboard-actions a { display: inline-flex; align-items: center; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 12px; }
 .manager-dashboard-actions a:hover { background: var(--row-hover); }
