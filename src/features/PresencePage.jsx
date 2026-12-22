@@ -5,6 +5,7 @@ import SqlImport from './SqlImport.jsx';
 import { PhotoImage } from './PromoterPhotosPage.jsx';
 import { BreakSettings, duration } from './PromoterBreaksPage.jsx';
 import RowActions from '../shared/RowActions.jsx';
+import { trackingSummary } from './trackingSummary.js';
 
 const labels = {
   FULL_DAY:'Full day', HALF_DAY:'Half day', PARTIAL:'Partial', PUNCH_RECORDED:'Punch recorded', GPS_RECORDED:'GPS recorded',
@@ -84,6 +85,21 @@ function BreakHistory({row}) {
   </div>;
 }
 
+function TrackingSummary({day}) {
+  const info = trackingSummary(day);
+  return <section className="tracking-summary" aria-label="Background location">
+    <strong className={'presence-badge '+(info.warning ? 'presence-warning' : 'presence-neutral')}>
+      {info.warning ? 'Warning · ' : ''}{info.title}
+    </strong>
+    <div>{day.sampleCount} GPS fixes on {day.date} · Scheduled every {day.presenceIntervalMinutes} min
+      {info.active && <> · {info.minutes} min since {info.hasFix ? 'last fix' : 'punch-in'}</>}
+    </div>
+    {info.problem && <div>Last device report · <PunchTime value={info.reportedAt} day={day} /> · {info.problem}
+      {info.laterFix && ' · GPS received since then'}</div>}
+    {info.action && <div>{info.action}</div>}
+  </section>;
+}
+
 function Timeline({day,loading,error,breaks}) {
   const evidenceDialog = useRef(null);
   const [evidence,setEvidence] = useState(null);
@@ -106,6 +122,7 @@ function Timeline({day,loading,error,breaks}) {
       <div><dt>Total break duration</dt><dd>{duration(breakSeconds(breaks))}</dd></div>
       <div><dt>Last GPS</dt><dd><PunchTime value={day.lastSampleAt} day={day} /></dd></div>
     </dl>
+    <TrackingSummary day={day} />
     <div className="presence-other"><h3>GPS history</h3></div>
     {rows.length ? <div className="tablewrap" role="region" aria-label="GPS history" tabIndex={0}><table className="presence-timeline" aria-label="Saved GPS fixes">
       <thead><tr><th scope="col">GPS time</th><th scope="col">Presence</th><th scope="col">Coordinates</th><th scope="col">Distance</th><th scope="col">Evidence</th></tr></thead>
