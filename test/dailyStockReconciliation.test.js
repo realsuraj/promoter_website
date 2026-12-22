@@ -36,10 +36,20 @@ test('daily reconciliation renders before the inventory snapshot and report load
     assert.match(initial, /aria-pressed="true">Daily/);
     assert.match(initial, /Weekly/);
     assert.match(initial, /Monthly/);
-    const { default: InventoryManagementPage } = await server.ssrLoadModule('/src/features/InventoryManagementPage.jsx');
+    const { default: InventoryManagementPage, stockRows } = await server.ssrLoadModule('/src/features/InventoryManagementPage.jsx');
+    const [balance, missing] = stockRows([
+      { id: 'p', status: 'Active', unitsPerBox: 12, locationStocks: [{ locationId: 'a', stock: 7 }, { locationId: 'b', recorded: false }] }
+    ], [{ productId: 'p', locationId: 'a', boxes: 2, pcs: 3 }]);
+    assert.equal(balance.backOffice, 27n);
+    assert.equal(balance.total, 34n);
+    assert.equal(missing.backOffice, 0n);
+    assert.equal(missing.total, null);
     const managerDashboard = renderToStaticMarkup(React.createElement(InventoryManagementPage, { managerView: true }));
     assert.match(managerDashboard, /Inventory Manager Dashboard/);
-    assert.match(managerDashboard, /Stock reconciliation/);
+    assert.match(managerDashboard, /Stock management/);
+    assert.match(managerDashboard, /aria-pressed="true">Kiosk · Pcs/);
+    assert.match(managerDashboard, /Back office · Cartons &amp; pcs/);
+    assert.match(managerDashboard, /Combined stock/);
     assert.doesNotMatch(managerDashboard, /Inventory activity by account|Inventory change ledger|Apply period|Stock trend from/);
     const ownerDashboard = renderToStaticMarkup(React.createElement(InventoryManagementPage));
     assert.doesNotMatch(ownerDashboard, /Activity from|Activity to|Apply period/);

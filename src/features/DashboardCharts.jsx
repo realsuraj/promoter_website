@@ -19,8 +19,8 @@ const workMetrics = {
   people: { label: 'Promoters with activity', format: count, axis: count },
 };
 
-export function ShareChart({ rows, format = count, totalLabel, label, empty, renderDetail, compact = false, colorFor }) {
-  const { slices, total } = shareBreakdown(rows);
+export function ShareChart({ rows, format = count, totalLabel, label, empty, renderDetail, compact = false, colorFor, ascending = false }) {
+  const { slices, total } = shareBreakdown(rows, undefined, ascending);
   const [selected, setSelected] = useState(undefined);
   const [preview, setPreview] = useState(undefined);
   const picked = slices.find(slice => slice.id === selected);

@@ -277,9 +277,9 @@ export function analyzeStock(products, kiosk, closing = null, locationIds = null
   const balances = [];
   for (const product of [...products].sort(childProductsFirst)) {
     if (statusOf(product) !== 'ACTIVE') continue;
-    const minimum = numeric(product.minimumStock);
     for (const site of product.locationStocks || []) {
       if (!withinKiosk(site.locationId, kiosk) || (locationIds && !locationIds.has(site.locationId))) continue;
+      const minimum = numeric(site.minimumOverrides?.minimumStock ?? product.minimumStock);
       const current = site.recorded === false || site.stock == null ? null : numeric(site.stock);
       const stock = historical ? historical.get(JSON.stringify([product.id, site.locationId])) ?? null : current;
       const status = stock == null ? 'missing' : stock === 0 ? 'out' : stock <= minimum ? 'low' : 'in';
@@ -305,15 +305,15 @@ export function inventoryProductStock(products, { kiosk, locationIds, closing, o
   } else {
     const office = new Map(officeStocks.map(row => [JSON.stringify([row.productId, row.locationId]), row]));
     balances = products.flatMap(product => {
-      const minimum = numeric(product.backOfficeMinimumStock);
       const size = numeric(product.unitsPerBox);
       if (statusOf(product) !== 'ACTIVE' || (size <= 0 && productRole(product) !== 'CHILD')) return [];
       return (product.locationStocks || []).flatMap(site => {
         if (!withinKiosk(site.locationId, kiosk) || (locationIds && !locationIds.has(site.locationId))) return [];
+        const minimum = numeric(site.minimumOverrides?.backOfficeMinimumStock ?? product.backOfficeMinimumStock);
         const balance = office.get(JSON.stringify([product.id, site.locationId]));
         const stock = BigInt(balance?.boxes ?? 0) * BigInt(size) + BigInt(balance?.pcs ?? balance?.looseMinis ?? 0);
         return [{ id: JSON.stringify([product.id, site.locationId]), productId: product.id, name: product.name,
-          detail: product.sku, kiosk: site.locationName, stock, minimum,
+            detail: product.sku, kiosk: site.locationName, stock, minimum,
           low: stock === 0n || (minimum > 0 && stock <= BigInt(minimum)) }];
       });
     });
@@ -403,9 +403,9 @@ export function analyzePresence(rows, { kiosk, promoterId, ...period }) {
   };
 }
 
-export function shareBreakdown(rows, limit = 5) {
+export function shareBreakdown(rows, limit = 5, ascending = false) {
   const ranked = rows.filter(row => Number.isFinite(row.value) && row.value > 0)
-    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+    .sort((a, b) => (ascending ? a.value - b.value : b.value - a.value) || a.name.localeCompare(b.name));
   const total = ranked.reduce((sum, row) => sum + row.value, 0);
   const remainder = ranked.length > limit + 1 ? ranked.slice(limit) : [];
   const visible = remainder.length ? [

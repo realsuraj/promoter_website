@@ -1,6 +1,7 @@
 import React, { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from 'lucide-react';
+import { Eye, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from 'lucide-react';
 import { request } from '../core/api.js';
+import RowActions from '../shared/RowActions.jsx';
 import SqlImport from './SqlImport.jsx';
 import './event-management.css';
 
@@ -102,7 +103,7 @@ function EventDetails({id}) {
   </section>;
 }
 
-export default function EventManagementPage({onImported}) {
+export default function EventManagementPage({ onImported, navigation }) {
   const [draft, setDraft] = useState(emptyFilter);
   const [filter, setFilter] = useState({});
   const [data, setData] = useState({events: [], nextBefore: null});
@@ -178,7 +179,8 @@ export default function EventManagementPage({onImported}) {
 
   const update = key => event => setDraft(value => ({...value, [key]: event.target.value}));
   return <>
-    <div className="pagehead"><div><h1>Event Management</h1><p>Audit trail</p></div></div>
+    <div className="pagehead"><div><h1>Settings</h1><p>Audit trail</p></div></div>
+    {navigation}
     <SqlImport onImported={onImported} onFinished={refresh} />
     <section className="panel table-panel audit-panel" aria-label="Event log">
       <div className="table-controls">
@@ -218,8 +220,9 @@ export default function EventManagementPage({onImported}) {
                   <td><strong>{event.recordLabel || resources[event.resource]}</strong>
                     {event.recordLabel && <small>{resources[event.resource] || event.resource}</small>}</td>
                   <td><span className={'audit-status ' + (event.outcome === 'FAILED' ? 'audit-failed' : '')}>{outcomes[event.outcome]}</span></td>
-                  <td><button className="plain" onClick={() => setOpen(open === event.id ? null : event.id)}
-                    aria-expanded={open === event.id}><ChevronDown />{open === event.id ? 'Close' : 'View details'}</button></td>
+                  <td><RowActions label={`More actions for ${event.recordLabel || 'event ' + event.id}`} items={[
+                    { label: open === event.id ? 'Hide details' : 'View details', icon: Eye, onSelect: () => setOpen(open === event.id ? null : event.id) },
+                  ]} /></td>
                 </tr>
                 {open === event.id && <tr className="audit-expanded"><td colSpan="6"><EventDetails id={event.id} /></td></tr>}
               </Fragment>)}

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { EllipsisVertical, Download, LoaderCircle, RefreshCw, Settings, Trash2, X } from 'lucide-react';
+import { Download, Eye, LoaderCircle, RefreshCw, Settings, X } from 'lucide-react';
 import { recordReportExport, request } from '../core/api.js';
 import SqlImport from './SqlImport.jsx';
 import { PhotoImage } from './PromoterPhotosPage.jsx';
 import { BreakSettings, duration } from './PromoterBreaksPage.jsx';
+import RowActions from '../shared/RowActions.jsx';
 
 const labels = {
   FULL_DAY:'Full day', HALF_DAY:'Half day', PARTIAL:'Partial', PUNCH_RECORDED:'Punch recorded', GPS_RECORDED:'GPS recorded',
@@ -174,7 +175,7 @@ function BreakSettingsDialog({promoters,onClose}) {
   </dialog>;
 }
 
-export default function PresencePage() {
+export default function PresencePage({ navigation }) {
   const [from,setFrom]=useState(today);
   const [to,setTo]=useState(today);
   const [promoterId,setPromoterId]=useState('');
@@ -187,8 +188,6 @@ export default function PresencePage() {
   const [error,setError]=useState('');
   const [updated,setUpdated]=useState(null);
   const [exporting,setExporting]=useState(false);
-  const [deleting,setDeleting]=useState(null);
-  const [deleteMessage,setDeleteMessage]=useState('');
   const [selectedId,setSelectedId]=useState(null);
   const [details,setDetails]=useState({});
   const [detailErrors,setDetailErrors]=useState({});
@@ -276,25 +275,6 @@ export default function PresencePage() {
     selectedIdRef.current=null;
     setSelectedId(null);
   }
-  async function deleteDay(row) {
-    if(deleting || exporting) return;
-    if(!window.confirm(`Delete attendance for ${row.promoter} on ${row.date}? This removes the saved GPS fixes and reported punches for this day from attendance reports.`)) return;
-    setDeleting(row.id);
-    setError('');
-    setDeleteMessage('');
-    try {
-      await request(dayPath(row),'DELETE');
-      window.dispatchEvent(new Event('kiosk-records-changed'));
-      setRows(current => current.filter(item => item.id!==row.id));
-      if(selectedIdRef.current===row.id) closeDetails();
-      setDeleteMessage(`Deleted attendance for ${row.promoter} on ${row.date}.`);
-      await load(true);
-    } catch (failure) {
-      setError('Could not delete attendance. '+failure.message);
-    } finally {
-      setDeleting(null);
-    }
-  }
   async function exportCsv() {
     setExporting(true);
     setError('');
@@ -342,8 +322,9 @@ export default function PresencePage() {
     finally { setExporting(false); }
   }
   return <>
-    <div className="pagehead"><div><h1>Promoter Presence</h1><p>Daily attendance, kiosk time and breaks</p></div>
+    <div className="pagehead"><div><h1>Employer</h1><p>Daily attendance, kiosk time and breaks</p></div>
       <button type="button" className="plain" aria-haspopup="dialog" onClick={() => setShowBreakSettings(true)}><Settings />Break types</button></div>
+    {navigation}
     <section className="panel table-panel presence-panel">
       <div className="table-controls">
         <div className="toolbar presence-toolbar">
@@ -357,7 +338,7 @@ export default function PresencePage() {
           <div className="presence-file-actions">
             <SqlImport iconOnly onImported={handleImport} />
             <button type="button" className="blue" onClick={exportCsv}
-              disabled={loading || exporting || !!deleting || !visible.length}
+              disabled={loading || exporting || !visible.length}
               aria-label="Export attendance" aria-busy={exporting} title={exporting ? 'Exporting…' : 'Export attendance'}>
               {exporting ? <LoaderCircle className="spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
             </button>
@@ -367,7 +348,6 @@ export default function PresencePage() {
           {updated && <span> Updated {updated.toLocaleTimeString()} · refreshes every {refreshInterval/1000} seconds</span>}</p>
         {error && <p className="error" role="alert">{error}</p>}
         {breakError && <p className="error" role="alert">Could not load break records. {breakError}</p>}
-        {deleteMessage && <p className="delete-result delete-success" role="status">{deleteMessage}</p>}
       </div>
       <div className="tablewrap" role="region" aria-label="Attendance table" tabIndex={0}><table>
         <thead><tr><th>Attendance photos</th><th>Date</th><th>Promoter</th><th>Kiosk</th><th>Kiosk in time</th><th>Hours of work</th><th>Total break duration</th><th>Actions</th></tr></thead>
@@ -376,7 +356,6 @@ export default function PresencePage() {
             kind:'PUNCH_IN', imageUrl, promoterName:row.promoter, date:row.date
           }));
           const detailsLabel = `More options for ${row.promoter} on ${row.date}`;
-          const deleteLabel = `Delete attendance for ${row.promoter} on ${row.date}`;
           return <tr key={row.id}><td>{photos.length ? photos.map((photo,index) => <button key={photo.imageUrl} type="button" className="presence-photo"
             aria-label={`View attendance photo ${index+1} for ${row.promoter} on ${row.date}`} onClick={() => setSelectedPhoto(photo)}>
             <PhotoImage key={photo.imageUrl} photo={photo} thumbnail compact />
@@ -386,16 +365,9 @@ export default function PresencePage() {
             <td><strong>{workDuration(row)}</strong></td>
             <td><strong>{duration(breakSeconds(row.breaks))}</strong>
               {row.breaks?.some(record => !record.entry.endedAt) && <small className="presence-muted">In progress</small>}</td>
-            <td><div className="presence-row-actions">
-              <button type="button" className="plain" aria-haspopup="dialog"
-                aria-label={detailsLabel} title="More options" onClick={() => showDetails(row)}>
-                <EllipsisVertical aria-hidden="true" />
-              </button>
-              <button type="button" className="plain presence-delete" disabled={!!deleting || exporting} onClick={() => void deleteDay(row)}
-                aria-label={deleteLabel} title={deleteLabel} aria-busy={deleting===row.id}>
-                {deleting===row.id ? <LoaderCircle className="spin" aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
-              </button>
-            </div></td>
+            <td><RowActions label={detailsLabel} items={[
+              { label: 'View details', icon: Eye, onSelect: () => showDetails(row) },
+            ]} /></td>
           </tr>;
         })}
         {!visible.length && <tr><td colSpan="8" className="empty">{loading ? 'Loading attendance…' : 'No attendance records for these dates.'}</td></tr>}

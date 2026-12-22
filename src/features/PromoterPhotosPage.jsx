@@ -75,7 +75,7 @@ export function PhotoDetails({photo, onClose}) {
   </dialog>;
 }
 
-export default function PromoterPhotosPage() {
+export default function PromoterPhotosPage({ navigation }) {
   const [kind, setKind] = useState('');
   const [revision, setRevision] = useState(0);
   const [photos, setPhotos] = useState([]);
@@ -108,7 +108,8 @@ export default function PromoterPhotosPage() {
   useEffect(() => { void load(kind); return () => pending.current?.abort(); }, [kind, revision]);
 
   return <>
-    <div className="pagehead"><h1>Promoter Photos</h1></div>
+    <div className="pagehead"><h1>Employer</h1></div>
+    {navigation}
     <div className="photo-toolbar">
       <label>Photo type <select value={kind} onChange={event => setKind(event.target.value)}>
         <option value="">All photos</option><option value="WORK">Work photos</option><option value="PROFILE">Profile photos</option>
