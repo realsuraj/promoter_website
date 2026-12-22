@@ -13,7 +13,7 @@
 .inventory-review-tag { display: inline-block; padding: 4px 8px; border-radius: 5px; background: var(--field); font-size: 12px; }
 .inventory-review-pagination { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 12px; }
 .inventory-review-pagination > span { color: var(--muted); margin-right: auto; font-size: 12px; }
-.inventory-reconciliation-table { max-height: 480px; }
+.inventory-reconciliation-table { overflow-x: auto; }
 .inventory-review .stock-view-heading { align-items: center; flex-wrap: wrap; }
 .inventory-reconciliation-table td:first-child { position: sticky; left: 0; background: var(--surface); }
 .inventory-reconciliation-table th:first-child { left: 0; z-index: 2; }
