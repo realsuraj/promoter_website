@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Eye, LoaderCircle, RefreshCw, Settings, Trash2, X } from 'lucide-react';
 import { recordReportExport, request } from '../core/api.js';
 import SqlImport from './SqlImport.jsx';
-import { PhotoImage } from './PromoterPhotosPage.jsx';
+import { DeletePhotoAction, PhotoImage } from './PromoterPhotosPage.jsx';
 import { BreakSettings, duration } from './PromoterBreaksPage.jsx';
 import RowActions from '../shared/RowActions.jsx';
 import { trackingSummary } from './trackingSummary.js';
@@ -36,13 +36,36 @@ function PunchTime({value,day}) {
   const date = value && localDate(value,day.timezone);
   return <>{clock(value,day.timezone)}{date && date!==day.date && <small className="presence-muted">{date}</small>}</>;
 }
-function PunchPhotoDialog({photo,onClose}) {
+function AttendancePhotos({row,onOpen}) {
+  const [selectedUrl,setSelectedUrl] = useState(null);
+  const urls = [...new Set((row.punchInPhotoUrls ?? [row.punchInPhotoUrl]).filter(Boolean))];
+  if (!urls.length) return <span aria-label="No attendance photo">—</span>;
+
+  const index = Math.max(0,urls.indexOf(selectedUrl));
+  const photo = { kind:'PUNCH_IN', imageUrl:urls[index], promoterName:row.promoter, date:row.date };
+  return <div className="attendance-photos">
+    <button type="button" className="presence-photo"
+      aria-label={`Open attendance photo ${index+1} of ${urls.length} for ${row.promoter}`}
+      onClick={() => onOpen(photo)}>
+      <PhotoImage key={photo.imageUrl} photo={photo} thumbnail compact />
+    </button>
+    {urls.length > 1 && <div className="attendance-photo-dots" role="group" aria-label={`Photos for ${row.promoter}`}>
+      {urls.map((url,i) => <button key={url} type="button" aria-pressed={i===index}
+        aria-label={`Show photo ${i+1} of ${urls.length}`} onClick={() => setSelectedUrl(url)} />)}
+    </div>}
+  </div>;
+}
+
+function PunchPhotoDialog({photo,onClose,onDeleted}) {
   const dialog=useRef(null);
   useEffect(() => { dialog.current.showModal(); },[]);
   return <dialog className="dialog photo-dialog" ref={dialog} onClose={onClose} aria-label="Attendance photo">
     <header><h2>{photo.promoterName} · {photo.date}</h2></header>
     <div className="photo-detail-body"><div className="photo-detail-image"><PhotoImage photo={photo} /></div></div>
-    <form method="dialog"><footer><button className="plain" autoFocus>Close</button></footer></form>
+    <form method="dialog"><footer>
+      <DeletePhotoAction photo={photo} onDeleted={onDeleted} />
+      <button className="plain" autoFocus>Close</button>
+    </footer></form>
   </dialog>;
 }
 const savedSlots = day => [
@@ -295,6 +318,17 @@ export default function PresencePage({ navigation }) {
     selectedIdRef.current=null;
     setSelectedId(null);
   }
+  function removeAttendancePhoto(photo) {
+    requestVersion.current++;
+    setLoading(false);
+    setRows(current => current.map(row => {
+      const urls = row.punchInPhotoUrls ?? [row.punchInPhotoUrl].filter(Boolean);
+      if (!urls.includes(photo.imageUrl)) return row;
+      const remaining = urls.filter(url => url !== photo.imageUrl);
+      return {...row, punchInPhotoUrls:remaining, punchInPhotoUrl:remaining[0] ?? null};
+    }));
+    setSelectedPhoto(null);
+  }
   async function deleteAttendance(row) {
     const record = `${row.promoter} on ${row.date}`;
     if (deletingId || !window.confirm(
@@ -397,14 +431,8 @@ export default function PresencePage({ navigation }) {
       <div className="tablewrap" role="region" aria-label="Attendance table" tabIndex={0}><table>
         <thead><tr><th>Attendance photos</th><th>Date</th><th>Promoter</th><th>Store name</th><th>Store in time</th><th>Hours of work</th><th>Total break duration</th><th>Actions</th></tr></thead>
         <tbody>{visible.map(row => {
-          const photos = (row.punchInPhotoUrls ?? [row.punchInPhotoUrl].filter(Boolean)).map(imageUrl => ({
-            kind:'PUNCH_IN', imageUrl, promoterName:row.promoter, date:row.date
-          }));
           const detailsLabel = `More options for ${row.promoter} on ${row.date}`;
-          return <tr key={row.id}><td>{photos.length ? photos.map((photo,index) => <button key={photo.imageUrl} type="button" className="presence-photo"
-            aria-label={`View attendance photo ${index+1} for ${row.promoter} on ${row.date}`} onClick={() => setSelectedPhoto(photo)}>
-            <PhotoImage key={photo.imageUrl} photo={photo} thumbnail compact />
-          </button>) : <span aria-label="No attendance photo">—</span>}</td>
+          return <tr key={row.id}><td><AttendancePhotos row={row} onOpen={setSelectedPhoto} /></td>
             <td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>
             <td>{row.location || 'No store assigned'}</td><td><strong>{duration(row.kioskInSeconds)}</strong></td>
             <td><strong>{workDuration(row)}</strong></td>
@@ -428,6 +456,7 @@ export default function PresencePage({ navigation }) {
     {selectedRow && <AttendanceDetailsDialog key={selectedRow.id} row={selectedRow} day={details[selectedRow.id]}
       error={detailErrors[selectedRow.id]} promoters={promoters} onClose={closeDetails} />}
     {showBreakSettings && <BreakSettingsDialog promoters={promoters} onClose={() => setShowBreakSettings(false)} />}
-    {selectedPhoto && <PunchPhotoDialog photo={selectedPhoto} onClose={() => setSelectedPhoto(null)} />}
+    {selectedPhoto && <PunchPhotoDialog photo={selectedPhoto} onClose={() => setSelectedPhoto(null)}
+      onDeleted={removeAttendancePhoto} />}
   </>;
 }

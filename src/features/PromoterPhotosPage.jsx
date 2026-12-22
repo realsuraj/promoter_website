@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ImageOff, MapPin, RefreshCw } from 'lucide-react';
+import { ImageOff, MapPin, RefreshCw, Trash2 } from 'lucide-react';
 import { readPromoterPhoto, request } from '../core/api.js';
 import './promoter-photos.css';
 
@@ -49,7 +49,50 @@ function PhotoLocation({photo}) {
     target="_blank" rel="noopener noreferrer"><MapPin aria-hidden="true" />{coordinates}</a>;
 }
 
-export function PhotoDetails({photo, onClose}) {
+export function PhotoCard({photo,onView,children}) {
+  return <article className="panel photo-card">
+    <button className="photo-preview" type="button" onClick={() => onView(photo)}
+      aria-label={`View ${photoType(photo).toLowerCase()} by ${photo.promoterName}`}>
+      <PhotoImage photo={photo} thumbnail />
+    </button>
+    <div className="photo-card-body">
+      <h2>{photo.promoterName}</h2>
+      <p>{photo.employeeCode} · {photo.locationName || 'Unassigned'}</p>
+      <p>{photoType(photo)} · {photoTime(photo.capturedAt || photo.uploadedAt, photo.timezone)}</p>
+      <PhotoLocation photo={photo} />
+      {children}
+    </div>
+  </article>;
+}
+
+export function DeletePhotoAction({photo,onDeleted,disabled}) {
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const subject = photo.kind === 'ISSUE' ? 'issue report' : 'photo';
+
+  async function remove() {
+    if (busy || !window.confirm(`Delete the ${subject} from ${photo.promoterName}?`)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const id = photo.id ?? photo.imageUrl.split('/').at(-1);
+      await request('/admin/promoter-photos/'+encodeURIComponent(id),'DELETE');
+      onDeleted(photo);
+    } catch (failure) {
+      setError(`Could not delete the ${subject}. ${failure.message}`);
+      setBusy(false);
+    }
+  }
+
+  return <div className="photo-delete-action">
+    <button type="button" className="red" disabled={disabled || busy} onClick={() => void remove()}>
+      <Trash2 aria-hidden="true" />{busy ? 'Deleting…' : `Delete ${subject}`}
+    </button>
+    {error && <p className="error" role="alert">{error}</p>}
+  </div>;
+}
+
+export function PhotoDetails({photo, onClose, onDeleted}) {
   const dialog = useRef(null);
   useEffect(() => { dialog.current.showModal(); }, []);
   const at = value => photoTime(value, photo.timezone);
@@ -71,7 +114,10 @@ export function PhotoDetails({photo, onClose}) {
         {photo.note && <><dt>Note</dt><dd>{photo.note}</dd></>}
       </dl>
     </div>
-    <form method="dialog"><footer><button className="plain">Close</button></footer></form>
+    <form method="dialog"><footer>
+      {onDeleted && <DeletePhotoAction photo={photo} onDeleted={onDeleted} />}
+      <button className="plain" autoFocus>Close</button>
+    </footer></form>
   </dialog>;
 }
 
@@ -121,21 +167,15 @@ export default function PromoterPhotosPage({ navigation }) {
       {error && <p role="alert" className="error">{error}</p>}
       {!photos.length && <p className="photo-empty" role="status">{loading ? 'Loading photos…' : error ? '' : 'No photos uploaded yet.'}</p>}
       <div className="photo-grid">
-        {photos.map(photo => <article className="panel photo-card" key={photo.id}>
-          <button className="photo-preview" type="button" onClick={() => setSelected(photo)}
-            aria-label={`View ${photoType(photo).toLowerCase()} by ${photo.promoterName}`}><PhotoImage photo={photo} thumbnail /></button>
-          <div className="photo-card-body">
-            <h2>{photo.promoterName}</h2>
-            <p>{photo.employeeCode} · {photo.locationName || 'Unassigned'}</p>
-            <p>{photoType(photo)} · {photoTime(photo.capturedAt || photo.uploadedAt, photo.timezone)}</p>
-            <PhotoLocation photo={photo} />
-          </div>
-        </article>)}
+        {photos.map(photo => <PhotoCard key={photo.id} photo={photo} onView={setSelected} />)}
       </div>
       {next && <button type="button" className="plain photo-more" disabled={loading} onClick={() => void load(kind,next)}>
         {loading ? 'Loading photos…' : 'Load more'}
       </button>}
     </section>
-    {selected && <PhotoDetails photo={selected} onClose={() => setSelected(null)} />}
+    {selected && <PhotoDetails photo={selected} onClose={() => setSelected(null)} onDeleted={photo => {
+      setPhotos(current => current.filter(item => item.id !== photo.id));
+      setSelected(null);
+    }} />}
   </>;
 }

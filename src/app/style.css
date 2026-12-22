@@ -719,6 +719,13 @@ th .sort { min-height: auto; padding: 0; background: transparent; color: inherit
 .presence-other { margin-top: 16px; font-size: 12px; color: var(--muted); }
 .presence-other h3 { font-size: 13px; }
 button.presence-photo { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; overflow: hidden; }
+.attendance-photos { display: grid; justify-items: center; width: max-content; max-width: 96px; }
+.attendance-photo-dots { display: flex; flex-wrap: wrap; justify-content: center; }
+.attendance-photo-dots button { display: grid; place-items: center; width: 22px; height: 22px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.attendance-photo-dots button::before { content: ''; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; }
+.attendance-photo-dots button[aria-pressed="true"] { color: var(--accent); }
+.attendance-photo-dots button[aria-pressed="true"]::before { background: currentColor; }
+.attendance-photo-dots button:hover { background: var(--field); }
 .presence-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .presence-photo .photo-placeholder { min-height: 0; }
 .presence-evidence { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; text-decoration: underline; white-space: nowrap; }
