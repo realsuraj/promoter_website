@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Eye, LoaderCircle, RefreshCw, Settings, X } from 'lucide-react';
+import { Download, Eye, LoaderCircle, RefreshCw, Settings, Trash2, X } from 'lucide-react';
 import { recordReportExport, request } from '../core/api.js';
 import SqlImport from './SqlImport.jsx';
 import { PhotoImage } from './PromoterPhotosPage.jsx';
@@ -209,6 +209,9 @@ export default function PresencePage({ navigation }) {
   const [details,setDetails]=useState({});
   const [detailErrors,setDetailErrors]=useState({});
   const [selectedPhoto,setSelectedPhoto]=useState(null);
+  const [deletingId,setDeletingId]=useState(null);
+  const [deleteError,setDeleteError]=useState('');
+  const [deleteNotice,setDeleteNotice]=useState('');
   const selectedIdRef=useRef(null);
   const requestVersion=useRef(0);
   const detailRequests=useRef(new Map());
@@ -292,6 +295,29 @@ export default function PresencePage({ navigation }) {
     selectedIdRef.current=null;
     setSelectedId(null);
   }
+  async function deleteAttendance(row) {
+    const record = `${row.promoter} on ${row.date}`;
+    if (deletingId || !window.confirm(
+      `Delete attendance for ${record}? This removes all punch records and GPS history for this work date. If a punch is active, the app will reset it when it syncs.`
+    )) return;
+
+    setDeletingId(row.id);
+    setDeleteError('');
+    setDeleteNotice('');
+    try {
+      await request(dayPath(row), 'DELETE');
+      // Ignore a poll that may have read the old record before the delete completed.
+      requestVersion.current++;
+      setLoading(false);
+      setRows(current => current.filter(item => item.id !== row.id));
+      if (selectedIdRef.current === row.id) closeDetails();
+      setDeleteNotice(`Deleted attendance for ${record}.`);
+    } catch (failure) {
+      setDeleteError(`Could not delete attendance for ${record}. ${failure.message}`);
+    } finally {
+      setDeletingId(null);
+    }
+  }
   async function exportCsv() {
     setExporting(true);
     setError('');
@@ -364,6 +390,8 @@ export default function PresencePage({ navigation }) {
         <p className="presence-caption">Punch-ins appear as soon as they sync. Hours of work update as GPS fixes arrive, from punch-in to the last saved fix in each session.
           {updated && <span> Updated {updated.toLocaleTimeString()} · refreshes every {refreshInterval/1000} seconds</span>}</p>
         {error && <p className="error" role="alert">{error}</p>}
+        {deleteError && <p className="error" role="alert">{deleteError}</p>}
+        {deleteNotice && <p className="presence-caption" role="status">{deleteNotice}</p>}
         {breakError && <p className="error" role="alert">Could not load break records. {breakError}</p>}
       </div>
       <div className="tablewrap" role="region" aria-label="Attendance table" tabIndex={0}><table>
@@ -384,6 +412,12 @@ export default function PresencePage({ navigation }) {
               {row.breaks?.some(record => !record.entry.endedAt) && <small className="presence-muted">In progress</small>}</td>
             <td><RowActions label={detailsLabel} items={[
               { label: 'View details', icon: Eye, onSelect: () => showDetails(row) },
+              {
+                label: deletingId === row.id ? 'Deleting attendance…' : 'Delete attendance',
+                icon: Trash2,
+                disabled: deletingId !== null,
+                onSelect: () => void deleteAttendance(row),
+              },
             ]} /></td>
           </tr>;
         })}
