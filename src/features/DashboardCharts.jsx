@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { request } from '../core/api.js';
 import { analyzeStockHistory, dayDate, shareBreakdown, UNASSIGNED } from './dashboardAnalysis.js';
+import { dashboardChartColor } from './dashboardChartColors.js';
 
 const date = new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', dateStyle: 'medium' });
 const tick = new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', month: 'short', day: 'numeric' });
@@ -17,15 +18,15 @@ const workMetrics = {
   verified: { label: 'Verified kiosk time', format: hours, axis: hourAxis },
   people: { label: 'Promoters with activity', format: count, axis: count },
 };
-const sliceColors = ['#168477', '#386cd0', '#b56a10', '#8358c5', '#b24473', '#627487'];
 
-export function ShareChart({ rows, format = count, totalLabel, label, empty, renderDetail, compact = false }) {
+export function ShareChart({ rows, format = count, totalLabel, label, empty, renderDetail, compact = false, colorFor }) {
   const { slices, total } = shareBreakdown(rows);
   const [selected, setSelected] = useState(undefined);
   const [preview, setPreview] = useState(undefined);
   const picked = slices.find(slice => slice.id === selected);
   const highlighted = slices.find(slice => slice.id === preview) || picked;
   const toggle = id => setSelected(current => current === id ? undefined : id);
+  const color = (slice, index) => colorFor?.(slice.id) || dashboardChartColor(index);
   if (!slices.length) return <p className="dashboard-empty">{empty}</p>;
 
   return <div className={'dashboard-share' + (compact ? ' dashboard-share-compact' : '')} role="group" aria-label={label}>
@@ -33,7 +34,7 @@ export function ShareChart({ rows, format = count, totalLabel, label, empty, ren
       <svg viewBox="0 0 160 160" aria-hidden="true">
         {slices.map((slice, index) => <circle key={slice.id ?? 'other'} className="dashboard-share-slice"
           cx="80" cy="80" r="63" pathLength="100" fill="none" strokeWidth="25"
-          stroke={sliceColors[index]} strokeDasharray={slice.share * 100 + ' 100'} strokeDashoffset={-slice.offset * 100}
+          stroke={color(slice, index)} strokeDasharray={slice.share * 100 + ' 100'} strokeDashoffset={-slice.offset * 100}
           transform="rotate(-90 80 80)" data-muted={Boolean(highlighted && highlighted !== slice)}
           onPointerEnter={() => setPreview(slice.id)} onPointerLeave={() => setPreview(undefined)} onClick={() => toggle(slice.id)} />)}
       </svg>
@@ -47,7 +48,7 @@ export function ShareChart({ rows, format = count, totalLabel, label, empty, ren
         <button type="button" aria-pressed={slice.id === selected} className="dashboard-share-key"
           onPointerEnter={() => setPreview(slice.id)} onPointerLeave={() => setPreview(undefined)}
           onFocus={() => setPreview(slice.id)} onBlur={() => setPreview(undefined)} onClick={() => toggle(slice.id)}>
-          <span className="dashboard-share-swatch" style={{ backgroundColor: sliceColors[index] }} aria-hidden="true" />
+          <span className="dashboard-share-swatch" style={{ backgroundColor: color(slice, index) }} aria-hidden="true" />
           <span className="dashboard-share-name" title={slice.name}>{slice.name}{slice.detail && <small>{slice.detail}</small>}</span>
           <span className="dashboard-share-value"><strong>{format(slice.value)}</strong><small>{percent(slice.share)}</small></span>
         </button>
@@ -68,8 +69,11 @@ export function ShareChart({ rows, format = count, totalLabel, label, empty, ren
 
 export function Timeline({ buckets, kind, metric, format, axis = format, label, onDrill }) {
   const [active, setActive] = useState(null);
-  const points = buckets.map(bucket => kind === 'stock' ? bucket.high : bucket[metric]);
-  const max = Math.max(1, ...points.map(value => value ?? 0));
+  const stockChart = kind === 'stock';
+  const barChart = stockChart || kind === 'units';
+  const points = buckets.map(bucket => stockChart ? bucket.close : bucket[metric]);
+  const highest = Math.max(1, ...points.map(value => value ?? 0));
+  const max = barChart ? Math.ceil(highest * 1.15) : highest;
   const picked = buckets.find(bucket => bucket.first === active);
   const width = buckets.length * 32;
   const selectedDate = picked && bucketLabel(picked);
@@ -83,14 +87,15 @@ export function Timeline({ buckets, kind, metric, format, axis = format, label, 
   }
   const describe = bucket => {
     if (kind === 'line') return bucket.records ? format(bucket[metric]) : 'No saved workdays';
+    if (kind === 'units') return format(bucket.units) + ' units sold';
     if (bucket.open == null) return 'No stock history';
     return `Open ${format(bucket.open)} · High ${format(bucket.high)} · Low ${format(bucket.low)} · Close ${format(bucket.close)}`
       + (bucket.firstObserved == null ? '' : ` · First balance recorded ${date.format(dayDate(bucket.firstObserved))}`);
   };
   return <>
     <div className="dashboard-timeline" role="region" aria-label={label} tabIndex={0}>
-      <div className="dashboard-timeline-axis" aria-hidden="true"><span>{axis(max)}</span><span>0</span></div>
-      <div className="dashboard-timeline-plot" style={{ minWidth: Math.max(175, width) }}>
+      <div className="dashboard-timeline-axis" aria-hidden="true"><span>{axis(max)}</span>{barChart && <span>{axis(Math.round(max / 2))}</span>}<span>0</span></div>
+      <div className="dashboard-timeline-plot" style={{ minWidth: Math.max(175, barChart ? buckets.length * 54 : width) }}>
         {kind === 'line' && <svg className="dashboard-line" viewBox={`0 0 ${width} 160`} preserveAspectRatio="none" aria-hidden="true">
           <path d={line} vectorEffect="non-scaling-stroke" />
         </svg>}
@@ -100,19 +105,18 @@ export function Timeline({ buckets, kind, metric, format, axis = format, label, 
           <span className="dashboard-timeline-track" aria-hidden="true">
             {kind === 'line' && Boolean(bucket.records) && <span className="dashboard-line-dot"
               style={{ bottom: points[index] / max * 100 + '%' }} />}
-            {kind === 'stock' && bucket.open != null && <span className="dashboard-candle" data-down={bucket.close < bucket.open}>
-              <span className="dashboard-candle-wick" style={{ bottom: bucket.low / max * 100 + '%', height: (bucket.high - bucket.low) / max * 100 + '%' }} />
-              <span className="dashboard-candle-body" style={{ bottom: Math.min(bucket.open, bucket.close) / max * 100 + '%',
-                height: Math.abs(bucket.close - bucket.open) / max * 100 + '%' }} />
-            </span>}
+            {barChart && points[index] != null && <>
+              <span className="dashboard-stock-bar" style={{ height: points[index] / max * 100 + '%' }} />
+              <span className="dashboard-stock-bar-value" style={{ bottom: 'calc(' + points[index] / max * 100 + '% + 4px)' }}>{format(points[index])}</span>
+            </>}
           </span>
           <span className="dashboard-chart-date" aria-hidden="true">{tick.format(dayDate(bucket.first))}</span>
         </button>)}
       </div>
     </div>
-    <p className="dashboard-chart-detail" aria-live="polite">
+    {(kind !== 'units' || picked) && <p className="dashboard-chart-detail" aria-live="polite">
       {picked ? <><strong>{selectedDate}</strong> · {describe(picked)}</> : 'Select a chart point to see exact values.'}
-    </p>
+    </p>}
     {picked && onDrill && (picked.first !== buckets[0].first || picked.last !== buckets.at(-1).last) && <button type="button" className="plain dashboard-expand"
       onClick={() => onDrill(dayDate(picked.first).toISOString().slice(0, 10), dayDate(picked.last).toISOString().slice(0, 10))}>Use these dates</button>}
   </>;
@@ -193,8 +197,8 @@ export function StockTimeline({ stock, period, kiosk, valid, revision, initialSt
       : !current ? <p className="dashboard-empty" role="status">Loading stock history…</p>
       : current.error ? <p className="dashboard-empty" role="status">Stock history is unavailable. Use Refresh to try again.</p>
       : buckets.some(bucket => bucket.open != null) ?
-        <><Timeline key={path + grouping} kind="stock" buckets={buckets} label="Available stock candlestick chart" format={count} />
-          <div className="dashboard-candle-legend" aria-label="Candlestick colours"><span>Closing at or above opening</span><span>Closing below opening</span></div></>
+        <><Timeline key={path + grouping} kind="stock" buckets={buckets} label="Closing stock bar chart" format={count} />
+          <div className="dashboard-stock-legend"><span>Closing stock</span></div></>
       : <p className="dashboard-empty">No stock balances were recorded for this selection by the end of the period.</p>}
   </>;
 }

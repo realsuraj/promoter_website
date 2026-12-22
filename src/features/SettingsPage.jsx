@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Pencil, Plus, Save, Search, X } from 'lucide-react';
 import { notificationSettings, request, updateProductMinimums } from '../core/api.js';
 import { childProductsFirst } from './productPricing.js';
@@ -6,7 +6,7 @@ import './settings.css';
 
 const scopes = [
   { key: 'minimumStock', label: 'Kiosk', description: 'Stock available at the kiosk.' },
-  { key: 'backOfficeMinimumStock', label: 'Back office', description: 'Sealed boxes converted to units, plus loose stock.' },
+  { key: 'backOfficeMinimumStock', label: 'Back office', description: 'Cartons converted to units, plus pieces.' },
   { key: 'totalMinimumStock', label: 'Total stock', description: 'Kiosk and back-office stock added together at each location.' },
 ];
 const providers = [

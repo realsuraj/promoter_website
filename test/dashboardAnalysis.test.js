@@ -1,7 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { saleDateKey, saleTimeKey } from '../src/core/businessTime.js';
-import { analyzePresence, analyzeSales, analyzeStock, analyzeStockHistory, dayDate, latestProductSaleDate, offsetDate, prepareDashboardSales, rangeLength, shareBreakdown } from '../src/features/dashboardAnalysis.js';
+import { analyzePresence, analyzeSales, analyzeStock, analyzeStockHistory, analyzeUnitsSold, analyzeProductTrend, productPerformancePacks, dashboardLocationScope, lowStockProducts, dayDate, latestProductSaleDate, offsetDate, prepareDashboardSales, rangeLength, shareBreakdown } from '../src/features/dashboardAnalysis.js';
+
+test('low-stock pie totals remaining quantity at low-stock locations and retains recorded zeros', () => {
+  const products = [{ id: 'p', name: 'Mini', role: 'CHILD', status: 'Active', unitsPerBox: 10,
+    minimumStock: 5, backOfficeMinimumStock: 15, locationStocks: [
+      { locationId: 'a', stock: 4 }, { locationId: 'b', stock: 0, recorded: false }, { locationId: 'c', stock: 6 },
+      { locationId: 'd', stock: 3 }, { locationId: 'e', stock: 0, recorded: true },
+    ] }];
+  assert.equal(lowStockProducts(products, {})[0].value, 7);
+  assert.equal(lowStockProducts(products, { kiosk: 'e' })[0].value, 0);
+  assert.equal(lowStockProducts(products, { kiosk: 'b' }).length, 0);
+  const officeStocks = [{ productId: 'p', locationId: 'a', boxes: 1, pcs: 5 },
+    { productId: 'p', locationId: 'b', boxes: 1, pcs: 6 }];
+  const [office] = lowStockProducts(products, { officeStocks, locationIds: new Set(['a', 'b']) });
+  assert.equal(office.value, 15);
+  assert.equal(office.balances[0].stock, 15n);
+});
 
 test('stock lists show child products before parent products', () => {
   const products = [
@@ -38,6 +54,61 @@ const pack = (id, pieces) => ({
 const sale = (id, createdAt, items) => ({
   id, createdAt, items, status: 'CONFIRMED', promoterId: 'p', locationId: 'k',
   amount: items.reduce((sum, item) => sum + item.totalAmount, 0),
+});
+
+test('units sold trend uses confirmed sales and filters kiosk, promoter and pack children', () => {
+  const first = sale('first', '2026-12-17T09:00:00Z', [pack('box', 3)]);
+  const second = sale('second', '2026-12-18T09:00:00Z', [pack('box', 5)]);
+  const rows = prepareDashboardSales([first, second, { ...second, locationId: 'other' },
+    { ...second, promoterId: 'other' }, { ...first, status: 'PENDING' }]);
+  const scope = { ...period, kiosk: 'k', promoterId: 'p' };
+  assert.deepEqual(analyzeUnitsSold(rows, scope).map(row => row.units), [1, 1]);
+  assert.deepEqual(analyzeUnitsSold(rows, { ...scope, productId: 'mini' }).map(row => row.units), [3, 5]);
+  assert.deepEqual(analyzeUnitsSold(rows, { ...scope, productId: 'unknown' }).map(row => row.units), [0, 0]);
+});
+
+test('product trends aggregate recorded pack variants by day and reconcile allocated revenue cents', () => {
+  const item = { ...pack('box', 1), totalAmount: 100.01, children: [
+    { productId: 'mini', quantity: 1 }, { productId: 'other', quantity: 2 },
+  ] };
+  const first = sale('first', '2026-12-17T09:00:00Z', [item]);
+  const second = sale('second', '2026-12-18T09:00:00Z', [item, pack('unrelated', 9)]);
+  const rows = prepareDashboardSales([first, second, { ...first, locationId: 'other' }, { ...first, status: 'PENDING' }]);
+  const buckets = analyzeProductTrend(rows, { ...period, kiosk: 'k', promoterId: 'p', parentId: 'box' });
+  assert.deepEqual(buckets.map(bucket => [...bucket.values]), [
+    [['mini', { units: 1, revenueCents: 3334 }], ['other', { units: 2, revenueCents: 6667 }]],
+    [['mini', { units: 1, revenueCents: 3334 }], ['other', { units: 2, revenueCents: 6667 }]],
+  ]);
+});
+
+test('pack graphs retain catalog variants and include packs with zero sales in the selected period', () => {
+  const catalog = [
+    { id: 'small', name: 'Small Bag', status: 'Active', role: 'PARENT' },
+    { id: 'medium', name: 'Medium Bag', status: 'Active', role: 'PARENT' },
+    { id: 'large', name: 'Large Bag', status: 'Active', role: 'PARENT' },
+    { id: 'tin', name: 'Small Tin', status: 'Active', role: 'PARENT' },
+    { id: 'mini', name: 'Mini', status: 'Active', role: 'CHILD', parentIds: ['small', 'medium', 'large', 'tin'] },
+    { id: 'other', name: 'Other', status: 'Active', role: 'CHILD', parentIds: ['small'] },
+  ];
+  const sales = prepareDashboardSales([sale('first', '2026-12-17T09:00:00Z', [pack('small', 3)])]);
+  const stats = analyzeSales(sales, { ...period, ...maps });
+  const packs = productPerformancePacks(catalog, stats.products);
+  assert.equal(packs.length, 4);
+  assert.equal(packs.find(parent => parent.id === 'small').children.length, 2);
+  assert.equal(packs.find(parent => parent.id === 'medium').children.length, 1);
+  assert.deepEqual(analyzeProductTrend(sales, { ...period, parentId: 'medium' }).map(bucket => bucket.values.size), [0, 0]);
+});
+
+test('top kiosk and promoter filters scope registered locations and stock to recorded activity', () => {
+  const locations = [{ id: 'k' }, { id: 'j' }, { id: 'other' }];
+  const sales = prepareDashboardSales([sale('first', '2026-12-17T09:00:00Z', [pack('box', 3)]),
+    { ...sale('second', '2026-12-18T09:00:00Z', [pack('box', 3)]), promoterId: 'other', locationId: 'other' }]);
+  const attendance = [{ date: '2026-12-18', promoterId: 'p', locationId: 'j' }];
+  const scope = dashboardLocationScope(locations, sales, attendance, { ...period, promoterId: 'p' });
+  assert.deepEqual([...scope], ['k', 'j']);
+  assert.deepEqual([...dashboardLocationScope(locations, sales, attendance, { ...period, promoterId: 'p', kiosk: 'other' })], []);
+  const products = [{ id: 'product', name: 'Product', status: 'ACTIVE', locationStocks: locations.map(location => ({ locationId: location.id, stock: 1 })) }];
+  assert.equal(analyzeStock(products, '', null, scope).balances.length, 2);
 });
 
 test('Sales and dashboard put the same UTC timestamp on the IST side of midnight', () => {
@@ -183,6 +254,9 @@ test('kiosk time aggregates by promoter and respects kiosk and period filters', 
   assert.deepEqual(stats.promoters.map(row => [row.id, row.kioskInSeconds, row.kioskOutSeconds]),
     [['p', 2800, 320], ['q', 0, 200]]);
   assert.deepEqual([stats.kioskInSeconds, stats.kioskOutSeconds], [2800, 520]);
+  assert.deepEqual(stats.buckets.map(bucket => stats.gpsByPromoter.get('p').get(bucket.first)),
+    [{ inside: 1400, outside: 320 }, { inside: 1400, outside: 0 }]);
+  assert.equal(stats.gpsByPromoter.get('q').has(stats.buckets[1].first), false);
   const person = analyzePresence(rows, { ...period, kiosk: 'k', promoterId: 'q' });
   assert.deepEqual([person.kioskInSeconds, person.kioskOutSeconds], [0, 200]);
 });

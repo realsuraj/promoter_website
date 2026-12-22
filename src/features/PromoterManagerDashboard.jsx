@@ -102,8 +102,7 @@ export default function PromoterManagerDashboard() {
       <header className="dashboard-panel-heading"><div><h2>Promoter attendance and working time</h2><p>Compare activity across promoters and days using saved attendance evidence.</p></div></header>
       {presence ? <PromoterActivity presence={presence} view={view} onView={setView} metric={metric} onMetric={setMetric} onDrill={setDates} onPromoter={setPromoterId} promoterId={promoterId} scope={scope}/> : <p className="dashboard-empty">{attendanceEmpty}</p>}
     </section>
-    <KioskPresenceCharts presence={presence} roster={scopedRoster} kiosk={location}
-      promoterId={promoterId} unavailable={attendanceEmpty} />
+    <KioskPresenceCharts presence={presence} unavailable={attendanceEmpty} />
     <section className="panel dashboard-panel inventory-review-section">
       <header className="dashboard-panel-heading"><div><h2>Promoter performance summary</h2><p>Work and verified time for the selected period with current kiosk assignments.</p></div></header>
       <div className="inventory-review-table" role="region" aria-label="Promoter performance summary" tabIndex={0}><table><thead><tr><th>Promoter</th><th>Current kiosk</th><th>Current status</th><th>Shifts with activity</th><th>Reported work</th><th>Verified time</th><th>Ended shifts meeting target</th><th>Activity</th></tr></thead><tbody>
