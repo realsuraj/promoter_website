@@ -64,6 +64,58 @@ function Status({ message, error }) {
   return null;
 }
 
+function InventoryScheduleSettings() {
+  const path = '/admin/settings/inventory-schedule';
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    request(path, 'GET', undefined, true, { signal: controller.signal }).then(setDraft)
+      .catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
+    return () => controller.abort();
+  }, [reload]);
+  function edit(field, value) {
+    setDraft(current => ({ ...current, [field]: value }));
+    setMessage(''); setError('');
+  }
+  async function save(event) {
+    event.preventDefault(); setBusy(true); setError(''); setMessage('');
+    try {
+      const { frequency, weekday, monthDay } = draft;
+      setDraft(await request(path, 'PUT', { frequency, weekday, monthDay }));
+      setMessage('Inventory schedule saved.');
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  }
+  return <section className="settings-section" aria-label="Inventory update schedule">
+    <SectionTitle title="Inventory update schedule" description="Control when promoters can edit Kiosk and Back office counts. All dates follow IST." />
+    {draft ? <form className="settings-form" onSubmit={save}>
+      <fieldset className="settings-rows" disabled={busy}>
+        <SettingsRow id="inventory-frequency" label="Update frequency">
+          <select id="inventory-frequency" value={draft.frequency} onChange={event => edit('frequency', event.target.value)}>
+            <option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option>
+          </select>
+        </SettingsRow>
+        {draft.frequency === 'WEEKLY' && <SettingsRow id="inventory-weekday" label="Update day">
+          <select id="inventory-weekday" value={draft.weekday} onChange={event => edit('weekday', Number(event.target.value))}>
+            {days.map((day, index) => <option key={day} value={index + 1}>{day}</option>)}
+          </select>
+        </SettingsRow>}
+        {draft.frequency === 'MONTHLY' && <SettingsRow id="inventory-monthday" label="Day of month" description="Shorter months use their last day.">
+          <select id="inventory-monthday" value={draft.monthDay} onChange={event => edit('monthDay', Number(event.target.value))}>
+            {Array.from({ length: 31 }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
+          </select>
+        </SettingsRow>}
+      </fieldset>
+      <div className="settings-actions"><button className="blue" disabled={busy}><Save aria-hidden="true" />{busy ? 'Saving…' : 'Save schedule'}</button><Status message={message} error={error} /></div>
+    </form> : error ? <><Status error={error} /><button type="button" onClick={() => { setError(''); setReload(value => value + 1); }}>Retry</button></> : <p role="status">Loading inventory schedule…</p>}
+  </section>;
+}
+
 function SenderSettings({ sender, loadError, onSaved }) {
   const [provider, setProvider] = useState(sender.provider);
   const [email, setEmail] = useState(sender.provider === 'SERVER_SMTP' ? '' : sender.email);
@@ -363,6 +415,7 @@ export default function SettingsPage({ navigation }) {
     {navigation}
     <div className="settings-page">
       <div className="panel settings-surface">
+        <InventoryScheduleSettings />
         <EmailSettings />
         <MinimumStockSettings />
       </div>
