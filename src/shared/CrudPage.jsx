@@ -7,6 +7,7 @@ import { recordReportExport, repository, updateProductLocationStocks } from '../
 import LocationCityFields from './LocationCityFields.jsx';
 import { businessDateKey as today, saleDateKey as recordDate, saleDisplayDate as displayDate, saleTimeKey as recordTime } from '../core/businessTime.js';
 import MasterSelect from './MasterSelect.jsx';
+import { zones } from '../features/fieldCalendar.js';
 import RowActions from './RowActions.jsx';
 import useMasterList from './useMasterList.js';
 import ProductPricingFields from '../features/ProductPricingFields.jsx';
@@ -88,6 +89,7 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false,
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [locationFilterId, setLocationFilterId] = useState('');
+  const [zoneFilter, setZoneFilter] = useState('');
   const [salesFilters, setSalesFilters] = useState({ promoter: '', product: '', fromDate: '', toDate: '', minAmount: '', maxAmount: '', amountOrder: '' });
   const [filter, setFilter] = useState(false);
   const [selected, setSelected] = useState([]);
@@ -206,6 +208,7 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false,
   const filtered = useMemo(() => {
     const result = rows.filter((row) =>
       (config.resource !== 'locations' || !locationFilterId || row.id === locationFilterId) &&
+      (config.resource !== 'locations' || !zoneFilter || (row.zone || 'Unassigned') === zoneFilter) &&
       (!status || row.status === status) &&
       (config.resource !== 'sales' || (
         (!salesFilters.promoter || row.promoter === salesFilters.promoter) &&
@@ -234,12 +237,13 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false,
         String(sortValue(b) ?? ''), undefined, { numeric: true },
       ) * sort.dir,
     );
-  }, [rows, query, status, sort, config.resource, salesFilters, locationFilterId]);
+  }, [rows, query, status, sort, config.resource, salesFilters, locationFilterId, zoneFilter]);
 
   function resetFilters() {
     setQuery('');
     setStatus('');
     setLocationFilterId('');
+    setZoneFilter('');
     setSalesFilters({ promoter: '', product: '', fromDate: '', toDate: '', minAmount: '', maxAmount: '', amountOrder: '' });
     setSort(null);
     setPage(1);
@@ -254,7 +258,7 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false,
   const current = Math.min(page, pages);
   useLayoutEffect(() => {
     tableViewport.current.scrollTop = 0;
-  }, [current, size, sort, query, status, salesFilters, locationFilterId]);
+  }, [current, size, sort, query, status, salesFilters, locationFilterId, zoneFilter]);
   const visible = filtered.slice((current - 1) * size, current * size);
   const protectedRecord = ['sales', 'attendance'].includes(config.resource);
 
@@ -524,7 +528,7 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false,
     }
     return <label key={field.key}>{field.label}{field.type === 'select'
       ? <select disabled={readOnly} value={modal.row[field.key] ?? ''} onChange={event => setModal({ ...modal, row: { ...modal.row, [field.key]: event.target.value } })}>
-        {field.options.map(option => <option key={option} value={option}>{field.unit ? `Every ${option} ${field.unit}` : option}</option>)}
+        {field.options.map(option => <option key={option} value={option}>{field.unit ? `Every ${option} ${field.unit}` : option || 'Unassigned'}</option>)}
       </select>
       : <input readOnly={readOnly || (config.resource === 'products' && field.key === 'stockByLocation')}
         required={!['mobile', 'email', 'departure', 'arrival', 'stockByLocation', 'imageUrl', 'latitude', 'longitude'].includes(field.key)} type={field.type}
@@ -583,6 +587,12 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false,
               <option value="">All stores</option>
               {rows.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}
               <option value="__add_new__">+ Add new store...</option>
+            </select>
+          </label>}
+          {config.resource === 'locations' && <label className="location-picker">Zone
+            <select value={zoneFilter} onChange={event => { setZoneFilter(event.target.value); setPage(1); }}>
+              <option value="">All zones</option>
+              {[...zones, 'Unassigned'].map(zone => <option key={zone}>{zone}</option>)}
             </select>
           </label>}
           {selected.length > 0 && config.resource !== 'attendance' && <button className="red" disabled={busy} onClick={() => remove(selected)}><Trash2 />{selected.length} selected · Delete</button>}

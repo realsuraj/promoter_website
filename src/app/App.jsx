@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { channels, trackerLink, trackerScope, zones } from '../features/fieldCalendar.js';
 import {
   Boxes, BriefcaseBusiness, CalendarCheck, ChevronDown, ClipboardCheck,
   DatabaseBackup, Eye, EyeOff, FileChartColumn, History, Images, LayoutDashboard, Lock,
@@ -23,6 +24,7 @@ import EventManagementPage from '../features/EventManagementPage.jsx';
 import BackupPage from '../features/BackupPage.jsx';
 import SettingsPage from '../features/SettingsPage.jsx';
 import FinancePage from '../features/FinancePage.jsx';
+import IncentivesPage from '../features/IncentivesPage.jsx';
 import { FieldOpsDashboard } from '../features/WorkspaceDashboards.jsx';
 import { businessDateKey } from '../core/businessTime.js';
 import { titles as trackers } from '../features/fieldCalendar.js';
@@ -31,7 +33,7 @@ import useTheme from './useTheme.js';
 const icons = { locations: MapPin, sales: ReceiptIndianRupee, products: Package, presence: BriefcaseBusiness };
 const inventoryViews = { inventory: 'back-office', 'inventory-back-office': 'back-office', 'inventory-kiosk': 'kiosk' };
 const compactSidebarQuery = '(max-width: 760px)';
-const superAdminPages = ['users', 'field-users', 'admins', 'events', 'backup', 'settings', 'inventory-management'];
+const superAdminPages = ['users', 'field-users', 'admins', 'events', 'backup', 'settings', 'inventory-management', 'incentives'];
 const FieldTrackers = React.lazy(() => import('../features/FieldTrackers.jsx'));
 const financePages = ['finance', 'finance-dashboard'];
 const fieldPages = ['field-dashboard', ...Object.keys(trackers)];
@@ -95,6 +97,64 @@ function InventoryMenu({ view, collapsed }) {
   </div>;
 }
 
+function TrackerMenu({tracker,current,scope,collapsed,expandSidebar}) {
+  const travel = tracker === 'travel';
+  const title = travel ? 'ASM Travel' : 'Store Visibility';
+  const Icon = travel ? Route : Eye;
+  const linksId = tracker + '-nav-links';
+  const [expanded,setExpanded] = useState(current);
+  const [openChannel,setOpenChannel] = useState(scope.channel);
+  useEffect(() => {
+    if (current) setExpanded(true);
+    if (channels.includes(scope.channel)) setOpenChannel(scope.channel);
+  }, [current, scope.channel]);
+
+  function link(label, channel = '', zone = '') {
+    const selected = current && (scope.channel ?? '') === channel && scope.zone === zone;
+    return <a key={label} href={trackerLink(tracker,{channel,zone})} className={selected ? 'active' : undefined}
+      aria-current={selected ? 'page' : undefined}>{label}</a>;
+  }
+
+  return <div>
+    <button type="button" className={`inventory-nav-toggle${current ? ' active' : ''}`}
+      aria-label={title} title={title}
+      aria-expanded={expanded && !collapsed} aria-controls={linksId}
+      onClick={() => {
+        if (!current) {
+          window.location.hash = trackerLink(tracker);
+          if (collapsed) expandSidebar();
+          setExpanded(true);
+        } else if (collapsed) { expandSidebar(); setExpanded(true); }
+        else setExpanded(value => !value);
+      }}>
+      <Icon aria-hidden="true" /><span>{title}</span>
+      <ChevronDown className="inventory-nav-chevron" aria-hidden="true" />
+    </button>
+    <div id={linksId} className="inventory-nav-links tracker-nav-links" hidden={!expanded || collapsed}>
+      {travel ? <>
+        {link('All zones')}
+        {zones.map(zone => link(zone,'',zone))}
+      </> : <>
+        {link('All store visibility')}
+        {channels.map(channel => {
+          const open = openChannel === channel;
+          const id = 'visibility-zones-' + channel;
+          return <div key={channel}>
+            <button type="button" className={`inventory-nav-toggle${current && scope.channel === channel ? ' active' : ''}`}
+              aria-expanded={open} aria-controls={id} onClick={() => setOpenChannel(open ? '' : channel)}>
+              {channel}<ChevronDown className="inventory-nav-chevron" aria-hidden="true" />
+            </button>
+            <div id={id} className="inventory-nav-links" hidden={!open}>
+              {link('All zones',channel)}
+              {zones.map(zone => link(zone,channel,zone))}
+            </div>
+          </div>;
+        })}
+      </>}
+    </div>
+  </div>;
+}
+
 function ThemeSwitch({ theme, toggleTheme }) {
   const dark = theme === 'dark';
   return <button type="button" className="theme-switch" role="switch" aria-label="Dark mode"
@@ -148,6 +208,7 @@ export default function App() {
   const [sessionError, setSessionError] = useState('');
   const [sessionAttempt, setSessionAttempt] = useState(0);
   const [active, setActive] = useState('dashboard');
+  const [trackerQuery, setTrackerQuery] = useState('');
   const [activeWorkspace, setActiveWorkspace] = useState('operations');
   const [createPromoter, setCreatePromoter] = useState(false);
   const [fieldYear, setFieldYear] = useState(() => Number(businessDateKey().slice(0,4)));
@@ -172,7 +233,10 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       const hash = location.hash.slice(1);
-      const key = hash === 'promoter-breaks' ? 'presence' : hash === 'promoters-new' ? 'promoters' : hash;
+      const [route, query] = hash.split('?', 2);
+      const isTracker = Object.hasOwn(trackers,route);
+      const key = isTracker ? route : hash === 'promoter-breaks' ? 'presence' : hash === 'promoters-new' ? 'promoters' : hash;
+      setTrackerQuery(isTracker ? query ?? '' : '');
       if (hash === 'promoter-breaks') window.history.replaceState(null, '', '#presence');
       setCreatePromoter(hash === 'promoters-new');
       if (!sharedPages.includes(key) || key === 'field-users') setActiveWorkspace(workspaceForPage(key));
@@ -209,6 +273,7 @@ export default function App() {
     isInventoryManager ? ['dashboard', 'inventory-back-office', 'inventory-kiosk', 'inventory', 'products'] : null;
   const page = managerPages ? (managerPages.includes(active) ? active : managerPages[0]) :
     ((superAdminPages.includes(active) && !isSuperAdmin) || (financePages.includes(active) && !canUseFinance)) ? 'dashboard' : active;
+  const currentTrackerQuery = page === active ? trackerQuery : '';
   const inventoryView = inventoryViews[page];
   const employerPage = employerSections.some(([value]) => value === page);
   const settingsPage = settingsSections.some(([value]) => value === page);
@@ -248,8 +313,10 @@ export default function App() {
           workspace === 'field_ops' ? <>
             {!isBrandManager && <NavLink page={page} value="field-dashboard" icon={LayoutDashboard}>Dashboard</NavLink>}
             <div className="navlabel">Trackers</div>
-            {!isBrandManager && <NavLink page={page} value="travel" icon={Route}>ASM Travel</NavLink>}
-            <NavLink page={page} value="visibility" icon={Eye}>Store Visibility</NavLink>
+            {(isBrandManager ? ['visibility'] : ['travel','visibility']).map(tracker =>
+              <TrackerMenu key={tracker} tracker={tracker} current={page === tracker}
+                scope={trackerScope(tracker,page === tracker ? currentTrackerQuery : '')}
+                collapsed={collapsed} expandSidebar={() => setCollapsed(false)} />)}
           </> : <>
         <NavLink page={page} value="dashboard" icon={LayoutDashboard}>Dashboard</NavLink>
         <div className="navlabel">Operations</div>
@@ -261,6 +328,7 @@ export default function App() {
         )}
         {isSuperAdmin && <>
           <NavLink page={page} value="inventory-management" icon={ClipboardCheck}>Management</NavLink>
+          <NavLink page={page} value="incentives" icon={ReceiptIndianRupee}>Incentives</NavLink>
         </>}
         </>}
         {isSuperAdmin && <>
@@ -281,7 +349,9 @@ export default function App() {
       {page === 'finance-dashboard' && canUseFinance ? <FinancePage key={user.id}/> :
         page === 'field-dashboard' && canTrack ? <FieldOpsDashboard key={user.id} year={fieldYear} setYear={setFieldYear}/> :
         Object.hasOwn(trackers,page) && canTrack ? <React.Suspense fallback={<p role="status">Loading tracker…</p>}>
-          <FieldTrackers key={user.id+page} user={user} tracker={page} selectedYear={fieldYear} onYearChange={setFieldYear}/>
+          <FieldTrackers key={user.id+page} user={user} tracker={page} selectedYear={fieldYear} onYearChange={setFieldYear}
+            routeFilters={trackerScope(page,currentTrackerQuery)}
+            onRouteFiltersChange={filters => { window.location.hash = trackerLink(page,filters); }} />
         </React.Suspense> :
         page === 'finance' ? <FinancePage key={user.id} /> : page === 'dashboard' ? (isPromoterManager ? <PromoterManagerDashboard key={user.id} /> :
         isInventoryManager ? <InventoryManagementPage key={user.id} managerView /> :
@@ -289,6 +359,7 @@ export default function App() {
             <AnalyticsDashboard revision={revision} />
           </React.Suspense>) :
         ['admins', 'users', 'field-users'].includes(page) ? <AdminsPage key={page} /> :
+        page === 'incentives' ? <IncentivesPage key={user.id}/> :
         page === 'inventory-management' ? <InventoryManagementPage key={user.id} /> :
         page === 'backup' ? <BackupPage key={user.id} navigation={settingsNavigation} /> :
         page === 'settings' ? <SettingsPage key={user.id} navigation={settingsNavigation} /> :
