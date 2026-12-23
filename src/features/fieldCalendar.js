@@ -3,6 +3,27 @@ import { businessDateKey } from '../core/businessTime.js';
 export const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 export const weeks = ['1–7','8–14','15–21','22–end'];
 export const titles = { travel: 'ASM Travel', visibility: 'Store Visibility' };
+export const channels = ['MT', 'GT', 'Ecom'];
+export const zones = ['North', 'North East', 'East', 'South East', 'South', 'South West', 'West', 'North West'];
+
+export function trackerScope(tracker, query) {
+  const params = new URLSearchParams(query);
+  const channel = params.get('channel');
+  const zone = params.get('zone');
+  return {
+    ...(tracker === 'visibility' && {
+      channel: channels.includes(channel) || channel === 'Unassigned' ? channel : '',
+    }),
+    zone: zones.includes(zone) || zone === 'Unassigned' ? zone : '',
+  };
+}
+
+export function trackerLink(tracker, {channel, zone} = {}) {
+  const params = new URLSearchParams();
+  if (tracker === 'visibility' && channel) params.set('channel', channel);
+  if (zone) params.set('zone', zone);
+  return '#' + tracker + (params.size ? '?' + params : '');
+}
 export const statuses = {
   travel: ['Planned','Completed','Cancelled'],
   visibility: ['Planned','Live','Completed','Not executed'],
@@ -49,7 +70,12 @@ export function calendar(year, rows) {
 
 export const asmKey = row => row.asmId ? 'id:'+row.asmId : 'name:'+row.asmName;
 export const filterRows = (rows,filters) => rows.filter(row =>
-  Object.entries(filters).every(([key,value]) => !value || (key==='asm'?asmKey(row):row[key])===value));
+  Object.entries(filters).every(([key,value]) => {
+    if (!value) return true;
+    if (key === 'asm') return asmKey(row) === value;
+    if ((key === 'zone' || key === 'channel') && value === 'Unassigned') return !row[key];
+    return row[key] === value;
+  }));
 
 const demoOutlets = [
   { asmName: 'Rajesh', city: 'Mumbai', store: 'Nature’s Basket', location: 'Bandra', brand: 'Barilla', displayType: 'Gondola', purpose: 'Check pasta shelf placement and close the January replenishment plan.' },
@@ -74,6 +100,7 @@ const demoPhotos = [
   'https://images.unsplash.com/photo-1765850909380-2bdfc1c33422?w=640&fit=max&q=75',
 ];
 const tripDays = [2, 5, 9, 12, 16, 19, 23, 26];
+const demoZones = ['West', 'North', 'West', 'South', 'West', 'East', 'South East', 'South West'];
 
 export function examples(tracker, year, today = businessDateKey()) {
   const travel = tracker === 'travel';
@@ -95,13 +122,13 @@ export function examples(tracker, year, today = businessDateKey()) {
         const visit = month === 0 && slot < 4 ? purpose : slot % 2 === 0
           ? `Follow up with the ${brand} team at ${store} in ${location}. Check stock availability and confirm the next replenishment.`
           : `Visit ${store} in ${location} to review the ${brand} ${displayType.toLowerCase()} display and agree on any fixes with the outlet manager.`;
-        return { serial, asmName, city, start, end,
+        return { serial, asmName, city, zone:demoZones[outlet], start, end,
           status: missed && start <= today ? 'Cancelled' : end >= today ? 'Planned' : 'Completed',
           purpose: missed && start <= today ? visit + ' Cancelled after the outlet rescheduled.' : visit };
       }
       const { start, end } = displayPeriod(monthKey, 1);
       const status = start > today ? 'Planned' : missed ? 'Not executed' : end < today ? 'Completed' : 'Live';
-      return { serial, asmName, city, start, end, status, brand, store, displayType, location,
+      return { serial, asmName, city, zone:demoZones[outlet], channel:channels[outlet % channels.length], start, end, status, brand, store, displayType, location,
         image: demoPhotos[outlet], hasPhoto: true };
     });
   });

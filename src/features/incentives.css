@@ -1,0 +1,35 @@
+.incentive-navigation button[aria-current=page] {
+  background: var(--action);
+  color: var(--action-ink);
+  border-color: var(--action);
+}
+.incentive-table-panel .incentive-month { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.incentive-table-panel .incentive-month input { min-width: 0; }
+.incentive-secondary { display: block; color: var(--muted); margin-top: 4px; font-size: 12px; font-weight: 400; }
+.incentive-progress { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.incentive-progress progress { width: 76px; height: 7px; accent-color: var(--accent); }
+.incentive-dialog { width: min(720px, 100%); }
+.incentive-wide { grid-column: 1 / -1; }
+.incentive-dialog .formgrid :is(input, select) { width: 100%; min-width: 0; }
+.incentive-dialog small { color: var(--muted); font-weight: 400; }
+.incentive-promoters { margin: 0 20px 20px; padding: 12px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; }
+.incentive-promoters legend { padding: 0 6px; font-weight: 650; }
+.incentive-promoters legend span { margin-left: 8px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.incentive-promoters .search-field { width: 100%; }
+.incentive-promoters .incentive-select-all { display: flex; align-items: center; gap: 8px; padding: 10px 8px; font-weight: 600; }
+.incentive-promoter-list { max-height: 180px; overflow: auto; border: 1px solid var(--soft-line); border-radius: 8px; }
+.incentive-promoter-list label { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-bottom: 1px solid var(--soft-line); cursor: pointer; }
+.incentive-promoter-list label:last-child { border-bottom: 0; }
+.incentive-promoter-list label:hover { background: var(--row-hover); }
+.incentive-promoter-list input, .incentive-select-all input { flex: none; min-height: auto; }
+.incentive-detail-body { padding: 20px; }
+.incentive-detail-body dl { display: grid; grid-template-columns: minmax(95px, 1fr) 2fr; gap: 12px; margin: 0; }
+.incentive-detail-body dt { color: var(--muted); }
+.incentive-detail-body dd { margin: 0; overflow-wrap: anywhere; }
+.incentive-detail-body ul { max-height: 180px; overflow: auto; margin-bottom: 0; }
+@media (max-width: 480px) {
+  .incentive-navigation { gap: 6px; }
+  .incentive-navigation button { flex: 1 1 auto; justify-content: center; }
+  .incentive-dialog .formgrid { grid-template-columns: minmax(0, 1fr); }
+  .incentive-promoters { margin-inline: 14px; }
+}

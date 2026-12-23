@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calendar, filterRows, examples, dates, monthDays, monthRows, displayMonthCount, displayPeriod } from '../src/features/fieldCalendar.js';
+import { calendar, filterRows, examples, dates, monthDays, monthRows, displayMonthCount, displayPeriod, channels, trackerLink, trackerScope, zones } from '../src/features/fieldCalendar.js';
+
+test('Store Visibility sidebar links reopen the matching channel and zone', () => {
+  for (const channel of channels) {
+    for (const zone of zones) {
+      const query = trackerLink('visibility',{channel,zone}).split('?')[1];
+      assert.deepEqual(trackerScope('visibility',query),{channel,zone});
+    }
+  }
+  assert.equal(trackerLink('visibility'),'#visibility');
+  assert.deepEqual(trackerScope('visibility','channel=invalid&zone=invalid'),{channel:'',zone:''});
+});
+
+test('ASM Travel sidebar links open the matching zone', () => {
+  for (const zone of zones) {
+    const [route,query] = trackerLink('travel',{zone,channel:'MT'}).split('?');
+    assert.equal(route,'#travel');
+    assert.deepEqual(trackerScope('travel',query),{zone});
+    assert.ok(!query.includes('channel'));
+  }
+  assert.equal(trackerLink('travel'),'#travel');
+  assert.deepEqual(trackerScope('travel','zone=invalid'),{zone:''});
+});
 
 test('month grid starts on Monday and monthly results include overlapping records once',()=>{
   const feb=monthDays(2024,2);
@@ -34,6 +56,11 @@ test('master rows and calendar use the same filters',()=>{
   assert.equal(filterRows(rows,{}).length,rows.length);
   assert.ok(filterRows(examples('travel',2026),{asm:'name:Amit'}).every(r=>r.asmName==='Amit'));
   assert.equal(filterRows([{asmName:'Amit',asmId:'a'},{asmName:'Amit',asmId:'b'}],{asm:'id:a'}).length,1);
+  assert.deepEqual(filterRows(rows,{store:'Nature’s Basket',city:'Mumbai',channel:'MT',zone:'West'}),match);
+  assert.deepEqual(filterRows(rows,{store:'Nature’s Basket',channel:'GT'}),[]);
+  const legacyTrip={asmName:'Amit',city:'Delhi',zone:null};
+  assert.deepEqual(filterRows([legacyTrip],{city:'Delhi',zone:'Unassigned'}),[legacyTrip]);
+  assert.deepEqual(filterRows([legacyTrip],{zone:'North'}),[]);
 });
 
 test('visibility displays appear once in each covered month across years',()=>{

@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Eye, List, Plus, RefreshCw, X, Pencil } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Eye, ImageOff, LayoutGrid, MapPin, Pencil, Plus, Tag, X } from 'lucide-react';
 import { request } from '../core/api.js';
 import RowActions from '../shared/RowActions.jsx';
 import { businessDateKey } from '../core/businessTime.js';
-import { asmKey, calendar, dates, displayMonthCount, displayPeriod, examples, filterRows, monthDays, monthRows, months, pad, statuses, titles, tone, weeks } from './fieldCalendar.js';
+import { calendar, channels, dates, displayMonthCount, displayPeriod, examples, filterRows, monthDays, monthRows, months, pad, statuses, titles, tone, weeks, zones } from './fieldCalendar.js';
 import { indiaCities, indiaStates } from './indiaLocations.js';
 import './field-trackers.css';
 
@@ -12,6 +12,11 @@ const yearNow = () => Number(businessDateKey().slice(0,4));
 const samples = new Map();
 const byDate = (a,b) => a.start.localeCompare(b.start) || a.serial-b.serial;
 const distinct = (rows,key) => [...new Set(rows.map(row=>row[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+
+function displayDuration({start,end}) {
+  const count = displayMonthCount(start,end);
+  return count === 1 ? '1 month' : `${count} months`;
+}
 
 function Status({value}) {
   return <span className={'ft-status '+tone(value)}><i />{value}</span>;
@@ -43,14 +48,29 @@ function VisibilityTimeline({year,month,rows,open,demo,add}) {
     <div className={'ft-visibility '+(month?'ft-visibility-month':'')}>
       {periods.map(period=><section className="ft-visibility-column" key={period} aria-label={months[period-1]}>
         <div className={'ft-month '+(today.startsWith(year+'-'+pad(period))?'now':'')}>{months[period-1]}</div>
-        <div className="ft-visibility-badges">
-          {monthRows(rows,year,period).map(row=><button type="button" key={row.serial} className={'ft-visibility-badge '+tone(row.status)}
-            title={[row.store,row.brand,row.city,row.displayType,dates(row),row.status].filter(Boolean).join(' · ')} onClick={()=>open(row)}>
-            {(demo?row.image:photos[row.serial]) && <img className="ft-visibility-photo" src={demo?row.image:photos[row.serial]} alt="" loading="lazy"/>}
-            <b className="ft-visibility-outlet">{row.store}</b>
-          </button>)}
+        <div className="ft-visibility-cards">
+          {monthRows(rows,year,period).map(row=>{
+            const photo = demo ? row.image : photos[row.serial];
+            const duration = displayDuration(row);
+            return <button type="button" key={row.serial} className={'ft-visibility-card '+tone(row.status)}
+              aria-label={`${row.store}, type ${row.displayType || 'unspecified'}, duration ${duration}, brand ${row.brand || 'unspecified'}, ${row.status}`}
+              onClick={()=>open(row)}>
+              <span className="ft-visibility-heading">
+                <b>{row.store}</b>
+                <i aria-hidden="true" />
+              </span>
+              <span className="ft-visibility-media">
+                {photo ? <img src={photo} alt="" loading="lazy"/> : <ImageOff aria-hidden="true" />}
+              </span>
+              <span className="ft-visibility-meta">
+                <span><LayoutGrid aria-hidden="true" /><span>{row.displayType || '—'}</span></span>
+                <span className="ft-visibility-duration"><Clock3 aria-hidden="true" /><span>{duration}</span></span>
+                <span className="ft-visibility-brand"><Tag aria-hidden="true" /><span>{row.brand || '—'}</span></span>
+              </span>
+            </button>;
+          })}
         </div>
-        <div className="ft-visibility-add">
+        <div className="ft-calendar-add">
           <button type="button" aria-label={'Add display for '+months[period-1]+' '+year} onClick={()=>add(period)}><Plus size={14}/>Add display</button>
         </div>
       </section>)}
@@ -58,27 +78,34 @@ function VisibilityTimeline({year,month,rows,open,demo,add}) {
   </div>;
 }
 
-function Calendar({year,month,rows,travel,open,demo,add}) {
-  if (!travel) return <VisibilityTimeline year={year} month={month} rows={rows} open={open} demo={demo} add={add}/>;
+function Calendar({year,month,rows,travel,open,demo,addDisplay,addTrip}) {
+  if (!travel) return <VisibilityTimeline year={year} month={month} rows={rows} open={open} demo={demo} add={addDisplay}/>;
   const today = businessDateKey();
+  const tripAction = date => <div className="ft-calendar-add">
+    <button type="button" aria-label={`Add trip on ${date}`} onClick={()=>addTrip(date)}>
+      <Plus size={14} aria-hidden="true" />Add trip
+    </button>
+  </div>;
   const card = row=><button type="button" className={'ft-event '+tone(row.status)} key={row.serial}
-    onClick={()=>open(row)} title={[row.status,row.asmName,row.city,dates(row),row.purpose].join(' · ')}>
-    <b>{row.asmName}</b>
-    <span>{dates(row)}</span>
+    onClick={()=>open(row)} aria-label={[row.asmName,dates(row),row.city,row.status].filter(Boolean).join(', ')}>
+    <span className="ft-event-heading"><b>{row.asmName}</b><i aria-hidden="true" /></span>
+    <span className="ft-event-detail"><CalendarDays aria-hidden="true" /><span>{dates(row)}</span></span>
+    <span className="ft-event-detail"><MapPin aria-hidden="true" /><span>{row.city}</span></span>
   </button>;
   if (month) {
     const days=monthDays(year,month);
-    return <div className="ft-scroll" role="region" tabIndex={0} aria-label="Month calendar">
-      <div className="ft-grid ft-days" style={{gridTemplateRows:'36px repeat('+days.length/7+',minmax(98px,1fr))'}}>
+    return <div className="ft-scroll ft-travel-scroll" role="region" tabIndex={0} aria-label="Month calendar">
+      <div className="ft-grid ft-days">
         {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><div className="ft-month" key={d}>{d}</div>)}
         {days.map((date,i)=>date?<div key={date} aria-label={date} className={'ft-cell '+(date===today?'now':'')}>
           <time dateTime={date}>{Number(date.slice(8))}</time>
           {rows.filter(r=>r.start<=date && r.end>=date).map(card)}
+          {tripAction(date)}
         </div>:<div className="ft-cell ft-blank" key={i}/>)}
       </div>
     </div>;
   }
-  return <div className="ft-scroll" tabIndex={0} role="region" aria-label="Year calendar">
+  return <div className="ft-scroll ft-travel-scroll" tabIndex={0} role="region" aria-label="Year calendar">
     <div className="ft-grid">
       <div className="ft-month ft-week">Week</div>
       {months.map((month,i)=><div key={month} className={'ft-month '+(today.startsWith(year+'-'+pad(i+1))?'now':'')}>{month}</div>)}
@@ -87,6 +114,7 @@ function Calendar({year,month,rows,travel,open,demo,add}) {
         {cells.map(({first,last,entries})=><div key={first} className={'ft-cell '+(today>=first && today<=last?'now':'')}
           aria-label={first+' to '+last}>
           {entries.map(card)}
+          {tripAction(today>=first && today<=last ? today : first)}
         </div>)}
       </React.Fragment>)}
     </div>
@@ -95,12 +123,12 @@ function Calendar({year,month,rows,travel,open,demo,add}) {
 
 function Sheet({rows,travel,open}) {
   return <div className="ft-scroll"><table><thead><tr>
-    <th>No.</th>{!travel && <th>Brand</th>}<th>ASM</th><th>City</th>
-    {travel?<th>Purpose</th>:<><th>Outlet</th><th>Visibility</th><th>Photo</th></>}
+    <th>No.</th>{!travel && <th>Brand</th>}<th>ASM</th><th>{travel?'Travel city':'City'}</th><th>Zone</th>
+    {travel?<th>Purpose</th>:<><th>Store name</th><th>Channel</th><th>Visibility type</th><th>Duration</th><th>Photo</th></>}
     <th>From</th><th>To</th><th>Status</th><th>Details</th>
   </tr></thead><tbody>{rows.map(row=><tr key={row.serial}>
-    <td>{pad(row.serial)}</td>{!travel && <td>{row.brand}</td>}<td>{row.asmName}</td><td>{row.city}</td>
-    {travel?<td>{row.purpose}</td>:<><td>{row.store}</td><td>{row.displayType}</td><td>{row.hasPhoto?'Yes':'—'}</td></>}
+    <td>{pad(row.serial)}</td>{!travel && <td>{row.brand}</td>}<td>{row.asmName}</td><td>{row.city}</td><td>{row.zone || 'Unassigned'}</td>
+    {travel?<td>{row.purpose}</td>:<><td>{row.store}</td><td>{row.channel || 'Unassigned'}</td><td>{row.displayType}</td><td>{displayDuration(row)}</td><td>{row.hasPhoto?'Yes':'—'}</td></>}
     <td>{row.start}</td><td>{row.end}</td><td><Status value={row.status}/></td>
     <td><RowActions label={`More actions for record ${pad(row.serial)}`} items={[
       { label: 'View details', icon: Eye, onSelect: () => open(row) },
@@ -345,19 +373,27 @@ function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,update
       saved(row);
     } catch(e) { setError(e.message);setBusy(false); }
   }
-  const details = [['Name',draft.asmName],['City',draft.city],
-    ...(travel?[['From',draft.start],['To',draft.end],['Purpose',draft.purpose]]:[['Period',dates(draft)],['Brand',draft.brand],['Outlet',draft.store],['Visibility',draft.displayType]])];
+  const details = [['ASM name',draft.asmName],[travel?'Travel city':'City',draft.city],['Zone',draft.zone || 'Unassigned'],
+    ...(travel?[['From',draft.start],['To',draft.end],['Purpose',draft.purpose]]:[['Period',dates(draft)],['Brand',draft.brand],['Store name',draft.store],['Channel',draft.channel || 'Unassigned'],['Visibility',draft.displayType]])];
   return <dialog ref={dialog} className="ft-dialog" aria-labelledby="ft-title" onCancel={event=>{event.preventDefault();if(!busy)close();}}>
     <header><h2 id="ft-title">{initial.serial?(editing?'Edit ':'')+titles[tracker]+' #'+pad(initial.serial):travel?'Add trip':'Add display'}</h2>
       <button type="button" aria-label="Close" disabled={busy} onClick={close}><X/></button></header>
     <form onSubmit={submit}>
       {editing?<fieldset disabled={busy} className="ft-form">
-        {!travel && <label className="wide">Outlet name<input required maxLength={160} placeholder="Enter outlet name" value={draft.store||''} onChange={event=>change('store',event.target.value)}/></label>}
+        {!travel && <label className="wide">Store name<input required maxLength={160} placeholder="Enter store name" value={draft.store||''} onChange={event=>change('store',event.target.value)}/></label>}
         <label className="wide">Name<input required maxLength={200} value={nameValue} readOnly={user.role==='ASM'} list="ft-person-names" autoComplete="off"
           placeholder="Enter name" onChange={event=>changeName(event.target.value)}/>
           <datalist id="ft-person-names">{[...new Set([...nameOptions.map(item=>item.label),...distinct(rows,'asmName')])].map(name=><option key={name} value={name}/>)}</datalist>
         </label>
         <IndiaCitySelect value={draft.city} existing={distinct(travel?rows:masters.stores,'city')} onChange={changeCity}/>
+        <label>Zone<select value={draft.zone || ''} onChange={event=>change('zone',event.target.value)}>
+          <option value="" disabled={!!initial.zone}>Unassigned</option>
+          {zones.map(zone=><option key={zone}>{zone}</option>)}
+        </select></label>
+        {!travel && <label>Channel<select value={draft.channel || ''} onChange={event=>change('channel',event.target.value)}>
+          <option value="" disabled={!!initial.channel}>Unassigned</option>
+          {channels.map(channel=><option key={channel}>{channel}</option>)}
+        </select></label>}
         {travel?['start','end'].map((key,i)=><TripDatePicker key={key} label={i?'To':'From'} value={draft[key]} min={i?draft.start:'1900-01-01'}
           open={openDate===key} onOpen={open=>setOpenDate(open?key:'')} onChange={date=>setDraft(old=>({...old,[key]:date,...(key==='start'&&date>old.end?{end:date}:{})}))}/>):<>
           <MonthPicker value={draft.start.slice(0,7)} onChange={value=>setDraft(old=>({...old,...displayPeriod(value,duration)}))}/>
@@ -395,14 +431,21 @@ function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,update
   </dialog>;
 }
 
-export default function FieldTrackers({tracker,user,previewOnly=false,selectedYear,onYearChange}) {
+export default function FieldTrackers({tracker,user,previewOnly=false,selectedYear,onYearChange,routeFilters,onRouteFiltersChange}) {
   const [localYear,setLocalYear]=useState(yearNow);
   const [demo,setDemo]=useState(previewOnly);
   const year = demo ? localYear : selectedYear ?? localYear;
   const setYear = demo ? setLocalYear : onYearChange ?? setLocalYear;
   const [sheet,setSheet]=useState(false);
   const [month,setMonth]=useState(0);
-  const [filters,setFilters]=useState({});
+  const [localFilters,setFilters]=useState({});
+  const channel=routeFilters?.channel;
+  const zone=routeFilters?.zone;
+  const filters=useMemo(()=>({
+    ...localFilters,
+    ...(channel !== undefined && {channel}),
+    ...(zone !== undefined && {zone}),
+  }),[localFilters,channel,zone]);
   const [entry,setEntry]=useState(null);
   const [result,setResult]=useState(null);
   const [revision,refresh]=useState(0);
@@ -426,8 +469,14 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
   },[key,tracker,year,demo,user.id]);
   const data=result?.key===key?result:null;
   const rows=data?.rows||[];
-  const managers=new Map(rows.map(row=>[asmKey(row),row]));
   const visible=useMemo(()=>monthRows(filterRows(rows,filters),year,month),[rows,filters,year,month]);
+  function changeFilter(field,value) {
+    if (routeFilters && Object.hasOwn(routeFilters,field)) {
+      onRouteFiltersChange({...routeFilters,[field]:value});
+    } else {
+      setFilters(current=>({...current,[field]:value}));
+    }
+  }
   const removed=serial=>{
     setEntry(null);setFilters({});setMessage('Deleted #'+pad(serial));refresh(n=>n+1);
   };
@@ -438,14 +487,23 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
     setMonth(next<1?12:next>12?1:next);
     setMessage('');
   };
-  const add=(targetMonth=month)=>{
+  function openNewEntry(date) {
+    const {brand,city,store}=filters;
+    const zone=zones.includes(filters.zone)?filters.zone:undefined;
+    const channel=channels.includes(filters.channel)?filters.channel:undefined;
+    setEntry({...(travel?{start:date,end:date}:displayPeriod(date.slice(0,7),1)),status:'Planned',brand,city,store,zone,channel,
+      ...(user.role==='ASM'?{asmId:user.id,asmName:user.name}:{})});
+  }
+  function addDisplay(targetMonth=month) {
     const today=businessDateKey();
     const date=year===yearNow() && (!targetMonth||Number(today.slice(5,7))===targetMonth)?today:year+'-'+pad(targetMonth||1)+'-01';
-    const manager=managers.get(filters.asm);
-    const {brand,city}=filters;
-    setEntry({...(travel?{start:date,end:date}:displayPeriod(date.slice(0,7),1)),status:'Planned',brand,city,asmId:manager?.asmId,asmName:manager?.asmName,
-      ...(user.role==='ASM'?{asmId:user.id,asmName:user.name}:{})});
-  };
+    openNewEntry(date);
+  }
+  function changeView(view) {
+    setSheet(view==='sheet');
+    if (view==='year') setMonth(0);
+    if (view==='month' && !month) setMonth(Number(businessDateKey().slice(5,7)));
+  }
   const saved=row=>{
     if(row.start>year+'-12-31'||row.end<year+'-01-01') changeYear(Number(row.start.slice(0,4)));
     if(month && !monthRows([row],year,month).length) setMonth(Number(row.start.slice(5,7)));
@@ -456,10 +514,13 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
     <div className="ft-top"><h1>{titles[tracker]} Tracker</h1>
       <div className="ft-years"><button aria-label="Previous year" disabled={year<=1900} onClick={()=>changeYear(year-1)}><ChevronLeft/></button>
         <strong>{year}</strong><button aria-label="Next year" disabled={year>=9999} onClick={()=>changeYear(year+1)}><ChevronRight/></button></div>
-      <div className="ft-toggle"><button aria-pressed={!sheet&&!month} onClick={()=>{setSheet(false);setMonth(0);}}><CalendarDays/>Year</button>
-        <button aria-pressed={!sheet&&!!month} onClick={()=>{setSheet(false);setMonth(month||Number(businessDateKey().slice(5,7)));}}>Month</button>
-        <button aria-pressed={sheet} onClick={()=>setSheet(true)}><List/>Master sheet</button></div>
-      <button className="blue" disabled={!data || !!data.error} onClick={()=>add()}><Plus/>{travel?'Add trip':'Add display'}</button>
+      <label className="ft-view-picker">View
+        <select value={sheet?'sheet':month?'month':'year'} onChange={event=>changeView(event.target.value)}>
+          <option value="year">Year</option>
+          <option value="month">Month</option>
+          <option value="sheet">Master sheet</option>
+        </select>
+      </label>
     </div>
     <div className="ft-tools">
       {(month>0||sheet) && <div className="ft-years">
@@ -470,14 +531,10 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
         </select></label>
         {!!month && <button aria-label="Next month" disabled={year===9999 && month===12} onClick={()=>changeMonth(1)}><ChevronRight/></button>}
       </div>}
-      {Object.entries(travel?{asm:'ASM'}:{brand:'Brand',asm:'ASM',city:'City'}).map(([field,label])=>
-        <label key={field}>{label}<select aria-label={label} value={filters[field]||''} onChange={event=>setFilters({...filters,[field]:event.target.value})}>
-          <option value="">All</option>{field==='asm'?[...managers].sort(([,a],[,b])=>a.asmName.localeCompare(b.asmName)).map(([id,row])=>{
-            const person=data.people.find(p=>p.id===row.asmId);
-            return <option key={id} value={id}>{row.asmName}{person?' ('+person.login+')':''}</option>;
-          }):distinct(rows,field).map(v=><option key={v}>{v}</option>)}</select></label>)}
-      <button onClick={()=>setFilters({})}>Show all</button>
-      <button title="Refresh" aria-label="Refresh" onClick={()=>{refresh(n=>n+1);setMessage('');}}><RefreshCw/></button>
+      {Object.entries(travel?{city:'Travel city',zone:'Zone'}:{store:'Store name',brand:'Brand',city:'City',channel:'Channel',zone:'Zone'}).map(([field,label])=>
+        <label key={field}>{label}<select aria-label={label} value={filters[field]||''} onChange={event=>changeFilter(field,event.target.value)}>
+          <option value="">All</option>{(field==='zone'?[...zones,'Unassigned']:field==='channel'?[...channels,'Unassigned']:distinct(rows,field))
+            .map(v=><option key={v}>{v}</option>)}</select></label>)}
       {!previewOnly && !['ASM','BRAND_MANAGER'].includes(user.role) && <button className="ft-demo" onClick={()=>{setDemo(!demo);setLocalYear(yearNow());setFilters({});setMessage('');}}>{demo?'Return to live data':'Show demo data'}</button>}
       <span className="ft-count" role="status">{message && message+' · '}{visible.length} {visible.length===1?'activity':'activities'}</span>
     </div>
@@ -485,7 +542,8 @@ export default function FieldTrackers({tracker,user,previewOnly=false,selectedYe
       {demo && <strong>Sample data · Edits reset on reload</strong>}</div>
     {!data?<p>Loading activities…</p>:data.error?<p role="alert" className="error">{data.error}</p>:<>
       {!visible.length && <p className="ft-empty">{rows.length?'No activities match this period and filters.':'No activities for '+year+'. Add the first one to get started.'}</p>}
-      {sheet?<Sheet travel={travel} rows={visible} open={setEntry}/>:<Calendar year={year} month={month} travel={travel} rows={visible} open={setEntry} demo={demo} add={add}/>}
+      {sheet?<Sheet travel={travel} rows={visible} open={setEntry}/>:<Calendar year={year} month={month} travel={travel}
+        rows={visible} open={setEntry} demo={demo} addDisplay={addDisplay} addTrip={openNewEntry}/>}
     </>}
     {entry && <Entry tracker={tracker} initial={entry} people={data?.people||[]} user={user} rows={rows} demo={demo} close={()=>setEntry(null)} saved={saved}
       masters={data?.masters} updateMasters={masters=>setResult(r=>({...r,masters}))} removed={removed}/>}
