@@ -4,7 +4,7 @@ export const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' 
 export const weeks = ['1–7','8–14','15–21','22–end'];
 export const titles = { travel: 'ASM Travel', visibility: 'Store Visibility' };
 export const channels = ['MT', 'GT', 'Ecom'];
-export const zones = ['North', 'North East', 'East', 'South East', 'South', 'South West', 'West', 'North West'];
+export const zones = ['WEST01', 'SOUTH02', 'EAST03', 'NORTH04', 'REST OF WEST07', 'REST OF EAST10', 'REST OF SOUTH12', 'REST OF NORTH13'];
 
 export function trackerScope(tracker, query) {
   const params = new URLSearchParams(query);
@@ -100,7 +100,7 @@ const demoPhotos = [
   'https://images.unsplash.com/photo-1765850909380-2bdfc1c33422?w=640&fit=max&q=75',
 ];
 const tripDays = [2, 5, 9, 12, 16, 19, 23, 26];
-const demoZones = ['West', 'North', 'West', 'South', 'West', 'East', 'South East', 'South West'];
+const demoZones = ['WEST01', 'NORTH04', 'REST OF WEST07', 'SOUTH02', 'REST OF WEST07', 'EAST03', 'REST OF SOUTH12', 'REST OF WEST07'];
 
 export function examples(tracker, year, today = businessDateKey()) {
   const travel = tracker === 'travel';

@@ -8,7 +8,17 @@
 .incentive-secondary { display: block; color: var(--muted); margin-top: 4px; font-size: 12px; font-weight: 400; }
 .incentive-progress { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .incentive-progress progress { width: 76px; height: 7px; accent-color: var(--accent); }
-.incentive-dialog { width: min(720px, 100%); }
+.incentive-dialog {
+  width: min(720px, 100%);
+  max-height: min(90dvh, calc(100dvh - 32px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.incentive-dialog > header, .incentive-dialog footer { flex: none; }
+.incentive-dialog > form { display: flex; flex-direction: column; min-height: 0; }
+.incentive-dialog-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.incentive-dialog > form > .error { flex: none; max-height: 15dvh; overflow: auto; }
 .incentive-wide { grid-column: 1 / -1; }
 .incentive-dialog .formgrid :is(input, select) { width: 100%; min-width: 0; }
 .incentive-dialog small { color: var(--muted); font-weight: 400; }
@@ -33,3 +43,9 @@
   .incentive-dialog .formgrid { grid-template-columns: minmax(0, 1fr); }
   .incentive-promoters { margin-inline: 14px; }
 }
+.incentive-status-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px; background: transparent; }
+.incentive-switch-track { width: 32px; height: 18px; border: 1px solid var(--line); border-radius: 20px; background: var(--muted); display: inline-flex; align-items: center; padding: 2px; }
+.incentive-switch-track > span { width: 12px; height: 12px; border-radius: 50%; background: white; }
+.incentive-status-toggle[aria-checked=true] .incentive-switch-track { background: var(--accent); border-color: var(--accent); justify-content: flex-end; }
+.incentive-edit-note { color: var(--muted); font-size: 13px; margin: 0 20px 16px; }
+.incentive-navigation button[aria-current="page"] { background-color: var(--action) !important; color: var(--action-ink) !important; border-color: var(--action) !important; }

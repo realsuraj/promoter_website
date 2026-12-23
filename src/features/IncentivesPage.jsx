@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Eye, Filter, Plus, ReceiptIndianRupee, RefreshCw, Search, X } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Eye, Filter, Pencil, Power, Plus, ReceiptIndianRupee, RefreshCw, Search, X } from 'lucide-react';
 import { request } from '../core/api.js';
 import { businessDateKey } from '../core/businessTime.js';
 import RowActions from '../shared/RowActions.jsx';
 import './incentives.css';
 
 const types = { DAILY_TARGET: 'Daily target', MONTHLY_TARGET: 'Monthly target', PER_PACKET: 'Per packet' };
-const statuses = { ACTIVE: 'Active', UPCOMING: 'Upcoming', ENDED: 'Ended', IN_PROGRESS: 'In progress', PENDING: 'Pending', APPROVED: 'Approved', PAID: 'Paid' };
+const statuses = { ACTIVE: 'Active', INACTIVE: 'Inactive', UPCOMING: 'Upcoming', ENDED: 'Ended', IN_PROGRESS: 'In progress', PENDING: 'Pending', APPROVED: 'Approved', PAID: 'Paid' };
 const views = [
   { id: 'rules', label: 'Incentive rules', icon: ClipboardList },
   { id: 'earnings', label: 'Progress & earnings', icon: ReceiptIndianRupee },
@@ -14,19 +14,19 @@ const views = [
 ];
 const money = value => Number(value || 0).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 const newRule = () => ({ name: '', type: 'DAILY_TARGET', productId: '', target: '', reward: '', rate: '', start: businessDateKey(), end: '', promoterIds: [] });
-const ruleStatus = rule => rule.end_date && rule.end_date < businessDateKey() ? 'ENDED' : rule.start_date > businessDateKey() ? 'UPCOMING' : 'ACTIVE';
+const ruleStatus = rule => rule.end_date && rule.end_date < businessDateKey() ? 'ENDED' : rule.active === false ? 'INACTIVE' : rule.start_date > businessDateKey() ? 'UPCOMING' : 'ACTIVE';
 const columns = {
   rules: ['Incentive name', 'Type', 'Product', 'Target', 'Reward', 'Start date', 'End date', 'Promoters', 'Status'],
   earnings: ['Promoter', 'Incentive', 'Period', 'Target', 'Units sold', 'Achievement', 'Earned', 'Status'],
   adjustments: ['Promoter', 'Incentive', 'Period', 'Adjustment', 'Status'],
 };
 const statusOptions = {
-  rules: ['ACTIVE', 'UPCOMING', 'ENDED'],
+  rules: ['ACTIVE', 'INACTIVE', 'UPCOMING', 'ENDED'],
   earnings: ['IN_PROGRESS', 'PENDING', 'APPROVED', 'PAID'],
   adjustments: ['PENDING', 'PAID'],
 };
 function Status({ value }) {
-  const tone = { ACTIVE: 'active', UPCOMING: 'pending', ENDED: 'inactive', IN_PROGRESS: '', PENDING: 'pending', APPROVED: 'confirmed', PAID: 'active' }[value];
+  const tone = { ACTIVE: 'active', INACTIVE: 'inactive', UPCOMING: 'pending', ENDED: 'inactive', IN_PROGRESS: '', PENDING: 'pending', APPROVED: 'confirmed', PAID: 'active' }[value];
   return <span className={`status ${tone || ''}`}>{statuses[value] || value}</span>;
 }
 function errorMessage(error) {
@@ -96,6 +96,18 @@ export default function IncentivesPage() {
   const current = Math.min(page, pages);
   const visible = rows.slice((current - 1) * size, current * size);
   const open = value => { setDialog(value); setFormError(''); setPromoterQuery(''); setMessage(''); };
+  function openEdit(row) {
+    const today = businessDateKey();
+    const boundary = row.incentive_type === 'DAILY_TARGET' ? today : `${today.slice(0, 7)}-01`;
+    const historical = row.start_date < boundary;
+    open({ mode: 'edit', row, historical, draft: {
+      name: row.incentive_name, type: row.incentive_type, productId: row.product_id || '',
+      target: row.target_quantity ?? '', reward: row.fixed_reward ?? '', rate: row.rate_per_packet ?? '',
+      start: historical ? boundary : row.start_date, end: row.end_date || '',
+      promoterIds: assigned(row.id).map(a => a.promoter_id),
+    } });
+  }
+  function openStatus(row) { open({ mode: 'status', row, active: row.active === false }); }
   const field = (key, value) => setDialog(currentDialog => ({ ...currentDialog, draft: { ...currentDialog.draft, [key]: value } }));
   const draft = dialog?.draft;
   const packet = draft?.type === 'PER_PACKET';
@@ -109,17 +121,20 @@ export default function IncentivesPage() {
     event.preventDefault();
     if (saving) return;
     setFormError('');
-    if (dialog.mode === 'create' && !draft.promoterIds.length) {
+    if (['create', 'edit'].includes(dialog.mode) && !draft.promoterIds.length) {
       setFormError('Select at least one promoter.');
       return;
     }
     setSaving(true);
     try {
-      if (dialog.mode === 'create') {
-        await request('/admin/incentives', 'POST', { ...draft, name: draft.name.trim(), productId: draft.productId || null, end: draft.end || null,
+      if (['create', 'edit'].includes(dialog.mode)) {
+        await request(dialog.mode === 'edit' ? `/admin/incentives/${dialog.row.id}` : '/admin/incentives', dialog.mode === 'edit' ? 'PATCH' : 'POST', { ...draft, name: draft.name.trim(), productId: draft.productId || null, end: draft.end || null,
           target: packet ? null : Number(draft.target), reward: packet ? null : Number(draft.reward), rate: packet ? Number(draft.rate) : null });
-        setMessage('Incentive created successfully.');
+        setMessage(dialog.mode === 'edit' ? 'Incentive updated successfully.' : 'Incentive created successfully.');
         changeView('rules');
+      } else if (dialog.mode === 'status') {
+        await request(`/admin/incentives/${dialog.row.id}/status`, 'PATCH', { active: dialog.active });
+        setMessage(dialog.active ? 'Incentive activated.' : 'Incentive deactivated.');
       } else if (dialog.mode === 'end') {
         await request(`/admin/incentives/${dialog.row.id}/end`, 'PATCH', { end: dialog.end });
         setMessage('Incentive end date updated.');
@@ -144,7 +159,7 @@ export default function IncentivesPage() {
     if (view === 'rules') return <>
       <td><strong>{row.incentive_name}</strong></td><td>{types[row.incentive_type]}</td><td>{productName(row.product_id)}</td>
       <td>{row.target_quantity ?? '\u2014'}</td><td>{money(row.fixed_reward ?? row.rate_per_packet)}{row.rate_per_packet != null && <small className="incentive-secondary">per packet</small>}</td>
-      <td>{row.start_date}</td><td>{row.end_date || 'Recurring'}</td><td>{assigned(row.id).length}</td><td><Status value={ruleStatus(row)} /></td>
+      <td>{row.start_date}</td><td>{row.end_date || 'Recurring'}</td><td>{assigned(row.id).length}</td><td>{ruleStatus(row) === 'ENDED' ? <Status value="ENDED" /> : <button type="button" className="incentive-status-toggle" role="switch" aria-checked={row.active !== false} aria-label={`${row.active === false ? 'Activate' : 'Deactivate'} ${row.incentive_name}`} disabled={saving} onClick={() => openStatus(row)}><span className="incentive-switch-track" aria-hidden="true"><span /></span><Status value={ruleStatus(row)} /></button>}</td>
     </>;
     if (view === 'earnings') return <>
       <td>{row.promoter_name}</td><td><strong>{row.incentive_name}</strong><small className="incentive-secondary">{types[row.incentive_type]}</small></td>
@@ -157,13 +172,15 @@ export default function IncentivesPage() {
   function actions(row) {
     if (view === 'rules') return [
       { label: 'View details', icon: Eye, onSelect: () => open({ mode: 'details', row }) },
+      { label: 'Edit', icon: Pencil, disabled: saving || ruleStatus(row) === 'ENDED', onSelect: () => openEdit(row) },
+      { label: row.active === false ? 'Activate' : 'Deactivate', icon: Power, disabled: saving || ruleStatus(row) === 'ENDED', onSelect: () => openStatus(row) },
       { label: 'Set end date', icon: CalendarDays, disabled: saving || ruleStatus(row) === 'ENDED', onSelect: () => open({ mode: 'end', row, end: row.end_date || (row.start_date > businessDateKey() ? row.start_date : businessDateKey()) }) },
     ];
     if (view === 'earnings' && ['PENDING', 'APPROVED'].includes(row.payment_status)) return [{ label: row.payment_status === 'PENDING' ? 'Approve' : 'Mark paid', icon: CheckCircle2, disabled: saving, onSelect: () => open({ mode: 'payment', row, status: row.payment_status === 'PENDING' ? 'APPROVED' : 'PAID' }) }];
     if (view === 'adjustments' && row.payment_status === 'PENDING') return [{ label: 'Mark settled', icon: CheckCircle2, disabled: saving, onSelect: () => open({ mode: 'adjustment', row }) }];
     return [];
   }
-  const title = dialog?.mode === 'create' ? 'New incentive' : dialog?.mode === 'details' ? 'Incentive details' : dialog?.mode === 'end' ? 'Set end date' : dialog?.mode === 'adjustment' ? 'Settle adjustment' : dialog?.status === 'APPROVED' ? 'Approve earnings' : 'Mark earnings as paid';
+  const title = dialog?.mode === 'create' ? 'New incentive' : dialog?.mode === 'edit' ? 'Edit incentive' : dialog?.mode === 'status' ? (dialog.active ? 'Activate incentive' : 'Deactivate incentive') : dialog?.mode === 'details' ? 'Incentive details' : dialog?.mode === 'end' ? 'Set end date' : dialog?.mode === 'adjustment' ? 'Settle adjustment' : dialog?.status === 'APPROVED' ? 'Approve earnings' : 'Mark earnings as paid';
 
   return <>
     <div className="pagehead"><h1>Incentives</h1></div>
@@ -208,28 +225,32 @@ export default function IncentivesPage() {
       <section className="dialog incentive-dialog" role="dialog" aria-modal="true" aria-labelledby="incentive-dialog-title" onClick={event => event.stopPropagation()}>
         <header><h2 id="incentive-dialog-title">{title}</h2><button type="button" aria-label="Close" disabled={saving} onClick={() => setDialog(null)}><X /></button></header>
         <form onSubmit={save}>
-          {dialog.mode === 'create' ? <>
+          <div className="incentive-dialog-content">
+          {['create', 'edit'].includes(dialog.mode) ? <>
             <div className="formgrid">
               <label className="incentive-wide">Incentive name<input autoFocus required maxLength={160} value={draft.name} onChange={event => field('name', event.target.value)} placeholder="Enter incentive name" /></label>
               <label>Incentive type<select value={draft.type} onChange={event => field('type', event.target.value)}>{Object.entries(types).map(([key, value]) => <option key={key} value={key}>{value}</option>)}</select></label>
-              <label>Product<select required={packet} value={draft.productId} onChange={event => field('productId', event.target.value)}><option value="">{packet ? 'Select product' : 'All products'}</option>{products.filter(product => product.role !== 'CHILD' && product.productType !== 'PACKAGING').map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>
+              <label>Product<select value={draft.productId} onChange={event => field('productId', event.target.value)}><option value="">All products</option>{products.filter(product => product.role !== 'CHILD' && product.productType !== 'PACKAGING').map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>
               {packet ? <label className="incentive-wide">Rate per packet (&#8377;)<input type="number" min="0.01" step="0.01" required value={draft.rate} onChange={event => field('rate', event.target.value)} /></label> : <>
-                <label>Target units<input required type="number" min="1" step="1" value={draft.target} onChange={event => field('target', event.target.value)} /></label>
-                <label>Fixed reward (&#8377;)<input required type="number" min="0.01" step="0.01" value={draft.reward} onChange={event => field('reward', event.target.value)} /></label>
+                <label>{draft.type === 'DAILY_TARGET' ? 'Daily target units' : 'Monthly target units'}<input required type="number" min="1" step="1" placeholder={draft.type === 'DAILY_TARGET' ? 'e.g. 20' : 'e.g. 500'} value={draft.target} onChange={event => field('target', event.target.value)} /><small>Units required per {draft.type === 'DAILY_TARGET' ? 'day' : 'month'}.</small></label>
+                <label>Fixed reward (&#8377;)<input required type="number" min="0.01" step="0.01" placeholder="e.g. 10" value={draft.reward} onChange={event => field('reward', event.target.value)} /><small>Paid once when the target is achieved.</small></label>
               </>}
-              <label>Start date<input type="date" required value={draft.start} onChange={event => field('start', event.target.value)} /></label>
+              <label>{dialog.historical ? 'Effective from' : 'Start date'}<input type="date" required readOnly={Boolean(dialog.historical)} value={draft.start} onChange={event => field('start', event.target.value)} /></label>
               <label>End date (optional)<input type="date" min={draft.start} value={draft.end} onChange={event => field('end', event.target.value)} /><small>Leave blank to repeat automatically.</small></label>
             </div>
+            {dialog.mode === 'edit' && <p className="incentive-edit-note">Changes apply to the current incentive period. Completed periods retain their original settings.</p>}
             <fieldset className="incentive-promoters"><legend>Assign promoters <span>{draft.promoterIds.length} selected</span></legend>
               <div className="search-field"><Search aria-hidden="true" /><input aria-label="Search promoters" placeholder="Search name, employee ID or store" value={promoterQuery} onChange={event => setPromoterQuery(event.target.value)} /></div>
               <label className="incentive-select-all"><input type="checkbox" disabled={!filteredPromoters.length} checked={selectedVisible} onChange={event => togglePromoters(filteredPromoters.map(person => person.id), event.target.checked)} />Select all visible</label>
               <div className="incentive-promoter-list">{filteredPromoters.map(person => <label key={person.id}><input type="checkbox" checked={draft.promoterIds.includes(person.id)} onChange={event => togglePromoters([person.id], event.target.checked)} /><span>{person.name}<small className="incentive-secondary">{[person.employeeCode, person.location].filter(Boolean).join(' / ')}</small></span></label>)}{!filteredPromoters.length && <p className="empty">No promoters match your search.</p>}</div>
             </fieldset>
           </> : dialog.mode === 'details' ? <div className="incentive-detail-body"><dl><dt>Name</dt><dd>{dialog.row.incentive_name}</dd><dt>Type</dt><dd>{types[dialog.row.incentive_type]}</dd><dt>Product</dt><dd>{productName(dialog.row.product_id)}</dd><dt>Target</dt><dd>{dialog.row.target_quantity ?? '\u2014'}</dd><dt>Reward</dt><dd>{money(dialog.row.fixed_reward ?? dialog.row.rate_per_packet)}{dialog.row.rate_per_packet != null ? ' per packet' : ''}</dd><dt>Period</dt><dd>{dialog.row.start_date} to {dialog.row.end_date || 'Recurring'}</dd></dl><h3>Assigned promoters ({assigned(dialog.row.id).length})</h3><ul>{assigned(dialog.row.id).map(a => <li key={a.id}>{a.promoter_name}</li>)}</ul></div>
+          : dialog.mode === 'status' ? <div className="incentive-detail-body"><p><strong>{dialog.row.incentive_name}</strong></p><p>{dialog.active ? 'Resume earning incentives on new sales from now.' : 'Pause future incentive earnings immediately. Sales already eligible retain their incentive.'}</p></div>
           : dialog.mode === 'end' ? <div className="formgrid"><label className="incentive-wide">Incentive<input readOnly value={dialog.row.incentive_name} /></label><label className="incentive-wide">Last eligible date<input autoFocus type="date" required min={dialog.row.start_date > businessDateKey() ? dialog.row.start_date : businessDateKey()} value={dialog.end} onChange={event => setDialog(value => ({ ...value, end: event.target.value }))} /></label></div>
           : <div className="incentive-detail-body"><dl><dt>Promoter</dt><dd>{dialog.row.promoter_name}</dd><dt>Incentive</dt><dd>{dialog.row.incentive_name}</dd><dt>Period</dt><dd>{dialog.row.period_start}{dialog.row.period_end && ` to ${dialog.row.period_end}`}</dd><dt>Amount</dt><dd><strong>{money(dialog.row.amount ?? dialog.row.settled_amount)}</strong></dd></dl></div>}
+          </div>
           {formError && <p className="error" role="alert">{formError}</p>}
-          <footer><button type="button" className="plain" disabled={saving} onClick={() => setDialog(null)}>{dialog.mode === 'details' ? 'Close' : 'Cancel'}</button>{dialog.mode !== 'details' && <button type="submit" className="blue" disabled={saving}>{saving ? 'Saving...' : dialog.mode === 'create' ? 'Create incentive' : dialog.mode === 'end' ? 'Save end date' : 'Confirm'}</button>}</footer>
+          <footer><button type="button" className="plain" disabled={saving} onClick={() => setDialog(null)}>{dialog.mode === 'details' ? 'Close' : 'Cancel'}</button>{dialog.mode !== 'details' && <button type="submit" className="blue" disabled={saving}>{saving ? 'Saving...' : dialog.mode === 'create' ? 'Create incentive' : dialog.mode === 'edit' ? 'Save changes' : dialog.mode === 'status' ? (dialog.active ? 'Activate' : 'Deactivate') : dialog.mode === 'end' ? 'Save end date' : 'Confirm'}</button>}</footer>
         </form>
       </section>
     </div>}

@@ -56,11 +56,11 @@ test('master rows and calendar use the same filters',()=>{
   assert.equal(filterRows(rows,{}).length,rows.length);
   assert.ok(filterRows(examples('travel',2026),{asm:'name:Amit'}).every(r=>r.asmName==='Amit'));
   assert.equal(filterRows([{asmName:'Amit',asmId:'a'},{asmName:'Amit',asmId:'b'}],{asm:'id:a'}).length,1);
-  assert.deepEqual(filterRows(rows,{store:'Nature’s Basket',city:'Mumbai',channel:'MT',zone:'West'}),match);
+  assert.deepEqual(filterRows(rows,{store:'Nature’s Basket',city:'Mumbai',channel:'MT',zone:'WEST01'}),match);
   assert.deepEqual(filterRows(rows,{store:'Nature’s Basket',channel:'GT'}),[]);
   const legacyTrip={asmName:'Amit',city:'Delhi',zone:null};
   assert.deepEqual(filterRows([legacyTrip],{city:'Delhi',zone:'Unassigned'}),[legacyTrip]);
-  assert.deepEqual(filterRows([legacyTrip],{zone:'North'}),[]);
+  assert.deepEqual(filterRows([legacyTrip],{zone:'NORTH04'}),[]);
 });
 
 test('visibility displays appear once in each covered month across years',()=>{

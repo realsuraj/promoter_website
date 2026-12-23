@@ -349,6 +349,7 @@ function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,update
     try {
       const row = Object.fromEntries(Object.entries(draft).filter(([key])=>!['image','hasPhoto','location'].includes(key))
         .map(([key,v])=>[key,typeof v==='string'?v.trim():v]));
+      if (row.zone === initial.zone && !zones.includes(row.zone)) delete row.zone;
       const required = ['city',...(row.asmId?[]:['asmName']),...(travel?['purpose']:['brand','store','displayType'])];
       if (user.role==='BRAND_MANAGER' && !row.asmId) throw new Error('Select a registered name from the suggestions.');
       if (required.some(key=>!row[key]) || row.end<row.start) throw new Error('Complete the required fields and check the dates.');
@@ -388,6 +389,7 @@ function Entry({tracker,initial,user,people,rows,demo,close,saved,masters,update
         <IndiaCitySelect value={draft.city} existing={distinct(travel?rows:masters.stores,'city')} onChange={changeCity}/>
         <label>Zone<select value={draft.zone || ''} onChange={event=>change('zone',event.target.value)}>
           <option value="" disabled={!!initial.zone}>Unassigned</option>
+          {initial.zone && !zones.includes(initial.zone) && <option value={initial.zone}>{initial.zone} (previous zone)</option>}
           {zones.map(zone=><option key={zone}>{zone}</option>)}
         </select></label>
         {!travel && <label>Channel<select value={draft.channel || ''} onChange={event=>change('channel',event.target.value)}>
