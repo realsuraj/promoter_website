@@ -370,12 +370,15 @@ export function analyzePresence(rows, { kiosk, promoterId, ...period }) {
     promoter.verified += verifiedMinutes;
     promoter.kioskInSeconds += inside;
     promoter.kioskOutSeconds += outside;
-    if (inside + outside > 0) {
+    const punchSeconds = numeric(row.punchSeconds ?? numeric(row.reportedMinutes) * 60);
+    const missing = Math.max(0, punchSeconds - inside - outside);
+    if (inside + outside + missing > 0) {
       if (!gpsByPromoter.has(id)) gpsByPromoter.set(id, new Map());
       const samples = gpsByPromoter.get(id);
-      const point = samples.get(bucket.first) || { inside: 0, outside: 0 };
+      const point = samples.get(bucket.first) || { inside: 0, outside: 0, missing: 0 };
       point.inside += inside;
       point.outside += outside;
+      point.missing += missing;
       samples.set(bucket.first, point);
     }
     if (workMinutes > 0 || verifiedMinutes > 0) {

@@ -155,27 +155,84 @@ function SalesTrend({ stats, onDrill, showZeroDays }) {
   </DashboardPanel>;
 }
 
-function PromoterSales({ stats, onPromoter, promoterId, colorFor }) {
-  return <>
-    <ShareChart rows={stats.promoters.map(row => ({ ...row, value: row.revenue }))}
-      format={money} totalLabel="revenue" label="Promoter sales share" empty="No sales for this selection." colorFor={colorFor}
-      renderDetail={row => <>
-        <p>{money(row.revenue)} revenue · {count(row.orders)} orders · {count(row.units)} units · {money(row.average)} average order value</p>
-        {!promoterId && row.id !== UNASSIGNED && <button type="button" className="plain dashboard-expand" onClick={() => onPromoter(row.id)}>Filter to {row.name}</button>}
-      </>} />
-  </>;
+function PromoterSales({ stats, onPromoter, promoterId }) {
+  const rows = [...stats.promoters].filter(row => row.revenue > 0).sort((a, b) =>
+    a.revenue - b.revenue || a.name.localeCompare(b.name));
+  if (!rows.length) return <Empty>No sales for this selection.</Empty>;
+  const width = Math.max(480, rows.length * 145);
+  const height = 250;
+  const margin = { top: 32, right: 34, bottom: 54, left: 54 };
+  const plotWidth = width - margin.left - margin.right;
+  const plotHeight = height - margin.top - margin.bottom;
+  const max = Math.max(1, ...rows.map(row => row.revenue)) * 1.18;
+  const points = rows.map((row, index) => ({
+    ...row,
+    x: margin.left + (rows.length === 1 ? plotWidth / 2 : index * plotWidth / (rows.length - 1)),
+    y: margin.top + plotHeight * (1 - row.revenue / max),
+  }));
+  const line = points.map(point => `${point.x},${point.y}`).join(' ');
+  const area = `${margin.left},${margin.top + plotHeight} ${line} ${margin.left + plotWidth},${margin.top + plotHeight}`;
+  const ticks = Array.from({ length: 5 }, (_, index) => max * (4 - index) / 4);
+
+  return <div className="dashboard-promoter-revenue-scroll" role="region" aria-label="Promoter revenue line chart" tabIndex={0}>
+    <svg className="dashboard-promoter-revenue" viewBox={`0 0 ${width} ${height}`} role="img"
+      aria-label={'Revenue by promoter, from ' + money(rows[0].revenue) + ' to ' + money(rows.at(-1).revenue)}>
+      {ticks.map((tick, index) => {
+        const y = margin.top + index * plotHeight / 4;
+        return <g key={index}>
+          <line x1={margin.left} x2={width - margin.right} y1={y} y2={y} className="dashboard-promoter-gridline" />
+          <text x={margin.left - 8} y={y + 4} textAnchor="end" className="dashboard-promoter-axis-label">{compactInr.format(tick)}</text>
+        </g>;
+      })}
+      <polygon points={area} className="dashboard-promoter-area" />
+      <polyline points={line} className="dashboard-promoter-line" />
+      {points.map(point => <g key={point.id} className="dashboard-promoter-point"
+        role={!promoterId && point.id !== UNASSIGNED ? 'button' : undefined}
+        tabIndex={!promoterId && point.id !== UNASSIGNED ? 0 : undefined}
+        aria-label={point.name + ', ' + money(point.revenue)}
+        onClick={() => !promoterId && point.id !== UNASSIGNED && onPromoter(point.id)}
+        onKeyDown={event => {
+          if ((event.key === 'Enter' || event.key === ' ') && !promoterId && point.id !== UNASSIGNED) onPromoter(point.id);
+        }}>
+        <text x={point.x + (point === points[0] ? 10 : 0)} y={point.y - 14}
+          textAnchor={point === points[0] ? 'start' : 'middle'} className="dashboard-promoter-value">{money(point.revenue)}</text>
+        <circle cx={point.x} cy={point.y} r="5" className="dashboard-promoter-dot" />
+        <text x={point.x} y={height - 27} textAnchor="middle" className="dashboard-promoter-name">{point.name}</text>
+      </g>)}
+    </svg>
+  </div>;
 }
 
-function ChildProductSales({ stats, colorFor }) {
+function ProductSales({ stats, products, view, onView, colorFor, scope }) {
   const packs = stats.products.filter(row => row.children.length);
-  const rows = stats.variants;
+  const showParents = view === 'parent';
+  const rows = showParents ? stats.products.filter(row => {
+    const product = products.get(row.id);
+    return product ? productRole(product) === 'PARENT' : row.children.length > 0;
+  }) : stats.variants;
+  const chartRows = rows.map(row => {
+    const piecesPerPack = Number(products.get(row.id)?.totalQuantity);
+    const capacity = showParents && Number.isInteger(piecesPerPack) && piecesPerPack > 0
+      ? count(piecesPerPack) + ' pcs per packet'
+      : null;
+    return { ...row, value: row.units, detail: showParents ? capacity : null };
+  });
   const orders = stats.current.orders;
-  return <DashboardPanel title="Child product sales" subtitle="Share of pieces sold in confirmed packs">
-    <ShareChart rows={rows.map(row => ({ ...row, value: row.units }))}
-      label="Child product sales pie chart" totalLabel="child pieces" empty="No child pieces were recorded on confirmed orders in this period." colorFor={colorFor}
+  const title = showParents ? 'Parent product sales' : 'Child product sales';
+  const empty = showParents ? 'No parent packs were sold on confirmed orders in this period.'
+    : 'No child pieces were recorded on confirmed orders in this period.';
+  return <DashboardPanel title={title}
+    subtitle={showParents ? 'Share of parent packs sold on confirmed orders' : 'Share of pieces sold in confirmed packs'}
+    headerControl={<select aria-label="Product sales view" value={view} onChange={event => onView(event.target.value)}>
+      <option value="child">Child pieces sold</option>
+      <option value="parent">Parent packs sold</option>
+    </select>}>
+    <ShareChart key={scope + '/' + view} rows={chartRows}
+      label={title + ' pie chart'} totalLabel={showParents ? 'parent packs' : 'child pieces'} empty={empty}
+      colorFor={showParents ? undefined : colorFor}
       renderDetail={row => <>
         <p>Appeared in {count(row.orders)} of {count(orders)} confirmed orders.</p>
-        <ul className="dashboard-share-members">
+        {!showParents && <ul className="dashboard-share-members">
           {packs.flatMap(parent => {
             const child = parent.children.find(item => item.id === row.id);
             return child ? [<li key={parent.id}>
@@ -183,52 +240,44 @@ function ChildProductSales({ stats, colorFor }) {
               <strong>{count(child.units)} pieces</strong>
             </li>] : [];
           })}
-        </ul>
+        </ul>}
       </>} />
   </DashboardPanel>;
 }
 
 
-function ProductGroupedChart({ buckets, series, ticks }) {
+function ProductGroupedChart({ buckets, series }) {
   const [picked, setPicked] = useState(null);
-  const format = count;
   const value = (bucket, id) => bucket.values.get(id)?.units ?? 0;
-  const max = ticks[0];
+  const peak = Math.max(1, ...buckets.flatMap(bucket => series.map(product => value(bucket, product.id))));
   const active = buckets.find(bucket => bucket.first === picked);
-  const grouped = buckets.some(bucket => bucket.first !== bucket.last);
-  const unitLabel = 'Pieces sold';
+  const label = bucket => shortDate.formatRange(dayDate(bucket.first), dayDate(bucket.last));
+
   return <div className="dashboard-grouped-frame">
-    <div className="dashboard-grouped-caption">{unitLabel} · {series.length} {series.length === 1 ? 'variant' : 'variants'}</div>
-    <div className="dashboard-trend-scroll" role="region" aria-label={unitLabel + ' by date and product'} tabIndex={0}>
-      <div className="dashboard-chart dashboard-grouped-plot">
-        <div className="dashboard-chart-scale" aria-hidden="true">{ticks.map(tick => <span key={tick}>{format(tick)}</span>)}</div>
-        <div className="dashboard-chart-groups" data-grouped={grouped} style={{
-          '--grid-steps': ticks.length - 1, gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`,
-          minWidth: buckets.length * Math.max(58, series.length * 10 + 12),
-        }}>
+    <div className="dashboard-grouped-caption">Pieces sold · {series.length} {series.length === 1 ? 'variant' : 'variants'}</div>
+    <div className="dashboard-heatmap-scroll" role="region" aria-label="Pieces sold by variant and date" tabIndex={0}>
+      <table className="dashboard-sales-heatmap">
+        <thead><tr><th scope="col">Variant</th>{buckets.map(bucket => <th scope="col" key={bucket.first}>
+          <button type="button" aria-pressed={picked === bucket.first}
+            onClick={() => setPicked(previous => previous === bucket.first ? null : bucket.first)}>{label(bucket)}</button>
+        </th>)}</tr></thead>
+        <tbody>{series.map(product => <tr key={product.id}>
+          <th scope="row"><span><i style={{ background: product.color }} />{product.name}</span></th>
           {buckets.map(bucket => {
-            const label = shortDate.formatRange(dayDate(bucket.first), dayDate(bucket.last));
-            const detail = series.map(product => `${product.name}: ${format(value(bucket, product.id))}`).join(', ');
-            return <button key={bucket.first} type="button" className="dashboard-chart-group"
-              aria-label={label + ', ' + detail} title={label + ' · ' + detail}
-              aria-pressed={picked === bucket.first}
-              onClick={() => setPicked(previous => previous === bucket.first ? null : bucket.first)}>
-              <span className="dashboard-product-bar-set" aria-hidden="true">
-                {series.map(product => <span key={product.id} title={product.name + ': ' + format(value(bucket, product.id))}
-                  style={{ height: value(bucket, product.id) / max * 100 + '%', background: product.color }} />)}
-              </span>
-              <span className="dashboard-chart-date" aria-hidden="true">{label}</span>
-            </button>;
+            const amount = value(bucket, product.id);
+            const intensity = amount ? 12 + Math.round(amount / peak * 34) : 0;
+            return <td key={bucket.first} data-selected={picked === bucket.first}
+              style={amount ? { background: `color-mix(in srgb, var(--mint-bar) ${intensity}%, var(--surface))` } : undefined}
+              aria-label={label(bucket) + ', ' + product.name + ', ' + count(amount) + ' pieces'}>
+              {amount ? count(amount) : '—'}
+            </td>;
           })}
-        </div>
-      </div>
-    </div>
-    <div className="dashboard-product-series dashboard-grouped-legend">
-      {series.map(product => <span key={product.id}><i style={{ background: product.color }} />{product.name}</span>)}
+        </tr>)}</tbody>
+      </table>
     </div>
     {active && <div className="dashboard-product-chart-detail">
-      <strong>{range(dayDate(active.first), dayDate(active.last))}</strong>
-      <div>{series.map(product => <span key={product.id}><i style={{ background: product.color }} />{product.name}<b>{format(value(active, product.id))}</b></span>)}</div>
+      <strong>{label(active)}</strong>
+      <div>{series.map(product => <span key={product.id}><i style={{ background: product.color }} />{product.name}<b>{count(value(active, product.id))}</b></span>)}</div>
     </div>}
   </div>;
 }
@@ -240,15 +289,12 @@ function ProductPerformance({ stats, catalog, sales, period, kiosk, promoterId, 
   const series = (pack?.children || []).map((child, index) =>
     ({ ...child, color: colorFor?.(child.id) || dashboardChartColor(index) }));
   const buckets = pack ? analyzeProductTrend(sales, { ...period, kiosk, promoterId, parentId: pack.id }) : [];
-  const peak = buckets.reduce((max, bucket) =>
-    series.reduce((value, child) => Math.max(value, bucket.values.get(child.id)?.units ?? 0), max), 0);
-  const ticks = salesAxis(peak || 1, true);
   return <DashboardPanel title="Product performance" subtitle="Child pieces sold by parent product"
     link="#products" linkLabel="Products" className="dashboard-paired-chart"
     headerControl={pack && <select aria-label="Parent product" value={pack.id} onChange={event => setPackId(event.target.value)}>
       {packs.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}
     </select>}>
-    {pack ? <ProductGroupedChart key={scope + '/' + pack.id} buckets={buckets} series={series} ticks={ticks} />
+    {pack ? <ProductGroupedChart key={scope + '/' + pack.id} buckets={buckets} series={series} />
       : <Empty>No parent packs with child variants available.</Empty>}
   </DashboardPanel>;
 }
@@ -308,8 +354,7 @@ function LowStockChart({ products, kiosk, locations, locationIds, revision, load
   const lastPage = Math.max(0, Math.ceil(ranked.length / pageSize) - 1);
   const page = pagination?.key === listKey ? Math.min(pagination.page, lastPage) : 0;
   const visible = ranked.slice(page * pageSize, (page + 1) * pageSize);
-  const soldOut = visible.filter(row => row.value === 0);
-  const chartRows = visible.filter(row => row.value > 0);
+  const stockPeak = Math.max(1, ...visible.map(row => row.value));
   return <DashboardPanel title="Low stock by product" subtitle={subtitle} link={office ? '#inventory-back-office' : '#inventory-kiosk'} linkLabel="Inventory">
     <div className="dashboard-filter-fields dashboard-chart-tools dashboard-inventory-toolbar dashboard-low-stock-filters">
       <label>Stock source<select value={source} onChange={event => setSource(event.target.value)}>
@@ -332,19 +377,17 @@ function LowStockChart({ products, kiosk, locations, locationIds, revision, load
     </div>
     {current?.error ? <Empty>Stock data is unavailable. Use Refresh to retry.</Empty>
       : rows ? <>
-        {soldOut.length > 0 && <div className="dashboard-chart-detail">
-          <strong>Out of stock</strong>
-          <ul className="dashboard-share-members">{soldOut.map(row => <li key={row.id}>
-            <span>{row.name}<small>{row.kiosk}</small></span><strong>0 remaining</strong>
-          </li>)}</ul>
+        {visible.length > 0 && <div className="dashboard-low-stock-bars" role="list" aria-label="Remaining stock by product and store">
+          {visible.map((row, index) => <div className="dashboard-low-stock-row" role="listitem" key={row.id}>
+            <div className="dashboard-low-stock-label">
+              <strong>{row.name}</strong><small>{row.kiosk}</small>
+            </div>
+            <div className="dashboard-low-stock-track" aria-hidden="true">
+              <span style={{ width: row.value / stockPeak * 100 + '%', background: dashboardChartColor(index) }} />
+            </div>
+            <strong className="dashboard-low-stock-value" aria-label={count(row.value) + ' units remaining'}>{count(row.value)}</strong>
+          </div>)}
         </div>}
-        {chartRows.length > 0 &&
-          <div className="dashboard-inventory-plot">
-            <ShareChart key={listKey + '/' + page}
-              rows={chartRows} ascending format={count} label="Lowest remaining inventory by product and store" totalLabel="units shown"
-              renderDetail={row => <p>{row.kiosk} · {count(row.stock)} remaining · Minimum {count(row.minimum)}</p>} />
-          </div>
-        }
         {ranked.length > 0 && <div className="dashboard-stock-pagination">
           <p className="dashboard-inventory-caption" aria-live="polite">
             {count(page * pageSize + 1)}–{count(page * pageSize + visible.length)} of {count(ranked.length)} balances · Lowest first
@@ -425,6 +468,7 @@ export default function AnalyticsDashboard({ revision }) {
   const [period, setPeriod] = useState(() => presetRange(7));
   const [kiosk, setKiosk] = useState('');
   const [promoterId, setPromoterId] = useState('');
+  const [productSalesView, setProductSalesView] = useState('child');
   const [preferences, setPreferences] = useState(readPreferences);
   const [data, setData] = useState({});
   const [loading, setLoading] = useState(true);
@@ -510,10 +554,12 @@ export default function AnalyticsDashboard({ revision }) {
     sales: salesWidget('Sales trend', <SalesTrend key={[period.from, period.to, kiosk, promoterId, salesGrouping].join('/')} stats={stats} showZeroDays={lastSevenDays || oneDay}
       onDrill={selectRange} />),
     presence: <DashboardPanel title="Promoter sales" subtitle={periodLabel} link="#sales" linkLabel="Sales">
-      {stats ? <PromoterSales key={scope} stats={stats} onPromoter={setPromoterId} promoterId={promoterId} colorFor={id => promoterColors.get(id)} />
+      {stats ? <PromoterSales key={scope} stats={stats} onPromoter={setPromoterId} promoterId={promoterId} />
         : <Empty>{salesEmpty}</Empty>}
     </DashboardPanel>,
-    childSales: salesWidget('Child product sales', <ChildProductSales key={scope} stats={stats} colorFor={id => variantColors.get(id)} />),
+    childSales: salesWidget(productSalesView === 'parent' ? 'Parent product sales' : 'Child product sales',
+      <ProductSales stats={stats} products={productNames} view={productSalesView} onView={setProductSalesView}
+        colorFor={id => variantColors.get(id)} scope={scope} />),
     highlights: salesWidget('Top store sales', <TopLocationSales kiosks={stats?.kiosks} onSelect={setKiosk} />),
     kioskPresence: <KioskPresenceCharts key={scope} presence={presence} unavailable={attendanceEmpty} colorFor={id => promoterColors.get(id)} />,
     products: salesWidget('Product performance', <ProductPerformance scope={scope} stats={stats} catalog={data.products || []}
