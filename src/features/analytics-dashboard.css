@@ -120,16 +120,7 @@
 .dashboard-low-stock-track { height: 20px; border-left: 1px solid var(--line); background: linear-gradient(to right, transparent calc(25% - .5px), var(--soft-line) 25%, transparent calc(25% + .5px), transparent calc(50% - .5px), var(--soft-line) 50%, transparent calc(50% + .5px), transparent calc(75% - .5px), var(--soft-line) 75%, transparent calc(75% + .5px)); }
 .dashboard-low-stock-track span { display: block; height: 100%; min-width: 0; border-radius: 0 4px 4px 0; }
 .dashboard-low-stock-value { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
-.dashboard-promoter-revenue-scroll { width: 100%; overflow-x: auto; }
-.dashboard-promoter-revenue { display: block; width: 100%; min-width: 460px; overflow: visible; }
-.dashboard-promoter-gridline { stroke: var(--soft-line); stroke-width: 1; }
-.dashboard-promoter-axis-label, .dashboard-promoter-name { fill: var(--muted); font-size: 11px; }
-.dashboard-promoter-name { fill: var(--ink); font-weight: 600; }
-.dashboard-promoter-area { fill: color-mix(in srgb, var(--danger) 12%, transparent); }
-.dashboard-promoter-line { fill: none; stroke: var(--danger); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.dashboard-promoter-dot { fill: var(--danger); stroke: var(--surface); stroke-width: 2; }
-.dashboard-promoter-point { cursor: pointer; }
-.dashboard-promoter-value { fill: var(--ink); stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; font-size: 11px; font-weight: 750; pointer-events: none; }
+
 @media (max-width: 600px) {
   .dashboard-low-stock-row { grid-template-columns: minmax(100px, 1fr) minmax(48px, 1.2fr) 28px; gap: 7px; }
 }
@@ -146,7 +137,12 @@
 .dashboard-grouped-frame { flex: 1; min-width: 0; border: 1px solid var(--soft-line); border-radius: 8px; padding: 12px; background: var(--surface); }
 .dashboard-grouped-caption { color: var(--muted); font-size: 12px; }
 .dashboard-heatmap-scroll { width: 100%; overflow-x: auto; margin-top: 10px; }
+.dashboard-heatmap-single-day { overflow-x: hidden; }
 .dashboard-sales-heatmap { width: 100%; min-width: 560px; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12px; }
+.dashboard-sales-heatmap[data-single-day=true] { width: 100%; min-width: 0; table-layout: fixed; }
+.dashboard-sales-heatmap[data-single-day=true] thead th:first-child,
+.dashboard-sales-heatmap[data-single-day=true] tbody th { width: 42%; }
+.dashboard-sales-heatmap[data-single-day=true] tbody th > span { white-space: normal; overflow-wrap: anywhere; }
 .dashboard-sales-heatmap th, .dashboard-sales-heatmap td { height: 38px; padding: 5px 8px; border-right: 1px solid var(--soft-line); border-bottom: 1px solid var(--soft-line); text-align: center; font-variant-numeric: tabular-nums; }
 .dashboard-sales-heatmap thead th { height: 34px; background: var(--field); color: var(--ink); font-weight: 650; white-space: nowrap; }
 .dashboard-sales-heatmap thead th:first-child, .dashboard-sales-heatmap tbody th { position: sticky; left: 0; z-index: 1; width: 150px; text-align: left; background: var(--surface); }
@@ -263,7 +259,35 @@
 .dashboard-widget { display: flex; min-width: 0; }
 .dashboard-widget > .dashboard-panel { width: 100%; }
 .dashboard-widget-presence > .dashboard-panel { display: flex; flex-direction: column; }
-.dashboard-widget-presence .dashboard-share { margin-block: auto; }
+.dashboard-widget-presence .dashboard-share {
+  grid-template-columns: minmax(145px, 240px) minmax(300px, 1fr);
+  align-items: start;
+  gap: 8px 16px;
+  margin-block: 0;
+}
+.dashboard-widget-presence .dashboard-share-full-pie .dashboard-share-legend {
+  width: 100%;
+  max-width: 460px;
+  justify-self: start;
+  align-self: start;
+  margin: 0;
+  gap: 2px;
+}
+.dashboard-widget-presence .dashboard-share-full-pie .dashboard-share-key {
+  grid-template-columns: 9px minmax(0, 1fr) 74px;
+  column-gap: 8px;
+  min-height: 38px;
+  padding: 4px 7px;
+}
+.dashboard-widget-presence .dashboard-share-full-pie .dashboard-share-value {
+  min-width: 0;
+  gap: 1px;
+}
+.dashboard-widget-presence .dashboard-share-full-pie .dashboard-share-value small { font-size: 10px; }
+@media (max-width: 600px) {
+  .dashboard-widget-presence .dashboard-share { grid-template-columns: minmax(105px, 34%) minmax(0, 1fr); gap: 7px; }
+  .dashboard-widget-presence .dashboard-share-full-pie .dashboard-share-key { grid-template-columns: 8px minmax(0, 1fr) 62px; column-gap: 5px; padding-inline: 2px; font-size: 11px; }
+}
 .dashboard-widgets { margin-top: 12px; }
 .dashboard-attendance-out {
   box-sizing: border-box;
@@ -351,11 +375,33 @@
   align-items: center;
   gap: 9px 16px;
 }
+.dashboard-share-full-pie { grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); }
 .dashboard-share-compact { grid-template-columns: minmax(68px, 115px) minmax(0, 1fr); }
 .dashboard-share-graphic { position: relative; aspect-ratio: 1; width: 100%; isolation: isolate; }
 .dashboard-share-graphic svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .dashboard-share-slice { pointer-events: stroke; cursor: pointer; transition: opacity .15s ease; }
 .dashboard-share-slice[data-muted=true] { opacity: .38; }
+.dashboard-share-active-outline { pointer-events: none; }
+.dashboard-share-divider { stroke: var(--surface); stroke-width: 2; pointer-events: none; }
+.dashboard-share-percentage {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.dashboard-share-full-pie .dashboard-share-legend { max-height: min(250px, 42vh); overflow: auto; scrollbar-width: thin; }
+.dashboard-share-full-pie .dashboard-share-legend { gap: 4px; }
+.dashboard-share-full-pie .dashboard-share-key {
+  grid-template-columns: 10px minmax(0, 1fr) minmax(76px, auto);
+  gap: 7px 9px;
+  min-height: 40px;
+  padding: 5px 7px;
+}
+.dashboard-share-full-pie .dashboard-share-name { line-height: 1.2; overflow-wrap: normal; }
+.dashboard-share-full-pie .dashboard-share-value { display: grid; gap: 2px; min-width: 76px; }
+.dashboard-share-full-pie .dashboard-share-value strong { font-weight: 750; }
+.dashboard-share-full-pie .dashboard-share-value small { font-size: 11px; }
 .dashboard-share-center { position: absolute; inset: 25% 21%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; pointer-events: none; }
 .dashboard-share-center strong { font-size: clamp(14px, 1.45vw, 24px); letter-spacing: -.035em; text-align: center; line-height: 1.1; }
 .dashboard-share-compact .dashboard-share-center strong { font-size: 16px; }
@@ -382,6 +428,22 @@
 .dashboard-share-name { overflow-wrap: anywhere; }
 .dashboard-share-name small, .dashboard-share-value small, .dashboard-share-members small, .dashboard-stock-balance small { display: block; color: var(--muted); font-size: 10px; }
 .dashboard-share-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dashboard-product-sales .dashboard-share {
+  grid-template-columns: clamp(72px, 30%, 168px) minmax(0, 308px);
+  justify-content: center;
+  column-gap: clamp(8px, 2vw, 18px);
+}
+.dashboard-product-sales .dashboard-share-key {
+  min-height: 28px;
+  column-gap: 6px;
+  padding-inline: 6px;
+}
+.dashboard-product-sales .dashboard-share-value {
+  display: grid;
+  grid-template-columns: auto 5.5ch;
+  align-items: baseline;
+  column-gap: 4px;
+}
 .dashboard-share-detail { grid-column: 1 / -1; padding: 8px 10px; border: 1px solid var(--soft-line); border-radius: 8px; background: var(--field); color: var(--muted); font-size: 12px; }
 .dashboard-share-detail p { margin: 0 0 4px; }
 .dashboard-share-detail :is(strong, summary) { color: var(--ink); }
@@ -420,6 +482,7 @@
   .dashboard-chart { height: 155px; }
   .dashboard-table :is(td, th) { padding-inline: 7px; }
   .dashboard-share { grid-template-columns: minmax(88px, 120px) minmax(0, 1fr); gap: 7px; }
+  .dashboard-share-full-pie { grid-template-columns: minmax(112px, 140px) minmax(0, 1fr); }
   .dashboard-share-compact { grid-template-columns: minmax(65px, 100px) minmax(0, 1fr); }
   .dashboard-share-key { font-size: 11px; }
 }

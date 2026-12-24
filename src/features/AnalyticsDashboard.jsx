@@ -63,8 +63,8 @@ function Empty({ children }) {
   return <p className="dashboard-empty">{children}</p>;
 }
 
-function salesAxis(peak, wholeNumbers) {
-  const roughStep = peak / 4;
+function salesAxis(peak, wholeNumbers, targetIntervals = 4) {
+  const roughStep = peak / targetIntervals;
   const magnitude = 10 ** Math.floor(Math.log10(roughStep));
   const minimumStep = wholeNumbers ? 1 : 0.01;
   const step = [1, 2, 2.5, 5, 10].map(value => value * magnitude)
@@ -85,12 +85,12 @@ function SalesBucketDetails({ name, first, last, total, daily, format, metric })
   </div>;
 }
 
-function SalesTrend({ stats, onDrill, showZeroDays }) {
+function SalesTrend({ stats, onDrill, showZeroDays, showPriorPeriod = true }) {
   const metric = 'revenue';
   const [active, setActive] = useState(null);
   const chartScroll = useRef(null);
   const format = money;
-  const showPrior = stats.prior.orders > 0;
+  const showPrior = showPriorPeriod && stats.prior.orders > 0;
   const timeline = showPrior ? [...stats.priorBuckets, ...stats.buckets] : stats.buckets;
   const peak = Math.max(0, ...timeline.map(bucket => bucket.total[metric]));
   const showChart = peak > 0 || showZeroDays;
@@ -155,52 +155,18 @@ function SalesTrend({ stats, onDrill, showZeroDays }) {
   </DashboardPanel>;
 }
 
-function PromoterSales({ stats, onPromoter, promoterId }) {
-  const rows = [...stats.promoters].filter(row => row.revenue > 0).sort((a, b) =>
-    a.revenue - b.revenue || a.name.localeCompare(b.name));
-  if (!rows.length) return <Empty>No sales for this selection.</Empty>;
-  const width = Math.max(480, rows.length * 145);
-  const height = 250;
-  const margin = { top: 32, right: 34, bottom: 54, left: 54 };
-  const plotWidth = width - margin.left - margin.right;
-  const plotHeight = height - margin.top - margin.bottom;
-  const max = Math.max(1, ...rows.map(row => row.revenue)) * 1.18;
-  const points = rows.map((row, index) => ({
-    ...row,
-    x: margin.left + (rows.length === 1 ? plotWidth / 2 : index * plotWidth / (rows.length - 1)),
-    y: margin.top + plotHeight * (1 - row.revenue / max),
-  }));
-  const line = points.map(point => `${point.x},${point.y}`).join(' ');
-  const area = `${margin.left},${margin.top + plotHeight} ${line} ${margin.left + plotWidth},${margin.top + plotHeight}`;
-  const ticks = Array.from({ length: 5 }, (_, index) => max * (4 - index) / 4);
-
-  return <div className="dashboard-promoter-revenue-scroll" role="region" aria-label="Promoter revenue line chart" tabIndex={0}>
-    <svg className="dashboard-promoter-revenue" viewBox={`0 0 ${width} ${height}`} role="img"
-      aria-label={'Revenue by promoter, from ' + money(rows[0].revenue) + ' to ' + money(rows.at(-1).revenue)}>
-      {ticks.map((tick, index) => {
-        const y = margin.top + index * plotHeight / 4;
-        return <g key={index}>
-          <line x1={margin.left} x2={width - margin.right} y1={y} y2={y} className="dashboard-promoter-gridline" />
-          <text x={margin.left - 8} y={y + 4} textAnchor="end" className="dashboard-promoter-axis-label">{compactInr.format(tick)}</text>
-        </g>;
-      })}
-      <polygon points={area} className="dashboard-promoter-area" />
-      <polyline points={line} className="dashboard-promoter-line" />
-      {points.map(point => <g key={point.id} className="dashboard-promoter-point"
-        role={!promoterId && point.id !== UNASSIGNED ? 'button' : undefined}
-        tabIndex={!promoterId && point.id !== UNASSIGNED ? 0 : undefined}
-        aria-label={point.name + ', ' + money(point.revenue)}
-        onClick={() => !promoterId && point.id !== UNASSIGNED && onPromoter(point.id)}
-        onKeyDown={event => {
-          if ((event.key === 'Enter' || event.key === ' ') && !promoterId && point.id !== UNASSIGNED) onPromoter(point.id);
-        }}>
-        <text x={point.x + (point === points[0] ? 10 : 0)} y={point.y - 14}
-          textAnchor={point === points[0] ? 'start' : 'middle'} className="dashboard-promoter-value">{money(point.revenue)}</text>
-        <circle cx={point.x} cy={point.y} r="5" className="dashboard-promoter-dot" />
-        <text x={point.x} y={height - 27} textAnchor="middle" className="dashboard-promoter-name">{point.name}</text>
-      </g>)}
-    </svg>
-  </div>;
+function PromoterSales({ stats }) {
+  const rows = stats.promoters
+    .filter(row => row.revenue > 0)
+    .map(row => ({ id: row.id, name: row.name, value: row.revenue }));
+  return <ShareChart
+    rows={rows}
+    format={money}
+    label="Promoter revenue share"
+    empty="No sales for this selection."
+    fullPie
+    maxSlices={Infinity}
+  />;
 }
 
 function ProductSales({ stats, products, view, onView, colorFor, scope }) {
@@ -221,7 +187,7 @@ function ProductSales({ stats, products, view, onView, colorFor, scope }) {
   const title = showParents ? 'Parent product sales' : 'Child product sales';
   const empty = showParents ? 'No parent packs were sold on confirmed orders in this period.'
     : 'No child pieces were recorded on confirmed orders in this period.';
-  return <DashboardPanel title={title}
+  return <DashboardPanel title={title} className="dashboard-product-sales"
     subtitle={showParents ? 'Share of parent packs sold on confirmed orders' : 'Share of pieces sold in confirmed packs'}
     headerControl={<select aria-label="Product sales view" value={view} onChange={event => onView(event.target.value)}>
       <option value="child">Child pieces sold</option>
@@ -246,7 +212,7 @@ function ProductSales({ stats, products, view, onView, colorFor, scope }) {
 }
 
 
-function ProductGroupedChart({ buckets, series }) {
+function ProductGroupedChart({ buckets, series, singleDay = false }) {
   const [picked, setPicked] = useState(null);
   const value = (bucket, id) => bucket.values.get(id)?.units ?? 0;
   const peak = Math.max(1, ...buckets.flatMap(bucket => series.map(product => value(bucket, product.id))));
@@ -254,9 +220,12 @@ function ProductGroupedChart({ buckets, series }) {
   const label = bucket => shortDate.formatRange(dayDate(bucket.first), dayDate(bucket.last));
 
   return <div className="dashboard-grouped-frame">
-    <div className="dashboard-grouped-caption">Pieces sold · {series.length} {series.length === 1 ? 'variant' : 'variants'}</div>
-    <div className="dashboard-heatmap-scroll" role="region" aria-label="Pieces sold by variant and date" tabIndex={0}>
-      <table className="dashboard-sales-heatmap">
+    <div className="dashboard-grouped-caption">
+      Pieces sold · {series.length} {series.length === 1 ? 'variant' : 'variants'}
+    </div>
+    <div className={'dashboard-heatmap-scroll' + (singleDay ? ' dashboard-heatmap-single-day' : '')}
+      role="region" aria-label="Pieces sold by variant and date" tabIndex={0}>
+      <table className="dashboard-sales-heatmap" data-single-day={singleDay}>
         <thead><tr><th scope="col">Variant</th>{buckets.map(bucket => <th scope="col" key={bucket.first}>
           <button type="button" aria-pressed={picked === bucket.first}
             onClick={() => setPicked(previous => previous === bucket.first ? null : bucket.first)}>{label(bucket)}</button>
@@ -294,7 +263,8 @@ function ProductPerformance({ stats, catalog, sales, period, kiosk, promoterId, 
     headerControl={pack && <select aria-label="Parent product" value={pack.id} onChange={event => setPackId(event.target.value)}>
       {packs.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}
     </select>}>
-    {pack ? <ProductGroupedChart key={scope + '/' + pack.id} buckets={buckets} series={series} />
+    {pack ? <ProductGroupedChart key={scope + '/' + pack.id} buckets={buckets} series={series}
+      singleDay={period.from === period.to} />
       : <Empty>No parent packs with child variants available.</Empty>}
   </DashboardPanel>;
 }
@@ -552,9 +522,10 @@ export default function AnalyticsDashboard({ revision }) {
   const salesWidget = (title, content) => stats ? content : <DashboardPanel title={title}><Empty>{salesEmpty}</Empty></DashboardPanel>;
   const panels = {
     sales: salesWidget('Sales trend', <SalesTrend key={[period.from, period.to, kiosk, promoterId, salesGrouping].join('/')} stats={stats} showZeroDays={lastSevenDays || oneDay}
+      showPriorPeriod={!lastSevenDays}
       onDrill={selectRange} />),
     presence: <DashboardPanel title="Promoter sales" subtitle={periodLabel} link="#sales" linkLabel="Sales">
-      {stats ? <PromoterSales key={scope} stats={stats} onPromoter={setPromoterId} promoterId={promoterId} />
+      {stats ? <PromoterSales key={scope} stats={stats} />
         : <Empty>{salesEmpty}</Empty>}
     </DashboardPanel>,
     childSales: salesWidget(productSalesView === 'parent' ? 'Parent product sales' : 'Child product sales',
