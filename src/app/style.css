@@ -684,6 +684,85 @@ th .sort { min-height: auto; padding: 0; background: transparent; color: inherit
 .presence-panel > .tablewrap { min-height: 0; }
 .presence-toolbar { align-items: flex-end; }
 .presence-toolbar label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.sheet-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 10px 16px;
+  background: var(--field);
+  color: var(--muted);
+  font-size: 12px;
+}
+.sheet-legend b { display: inline-block; min-width: 22px; padding: 3px; text-align: center; margin-right: 4px; }
+.sheet-legend span:last-child { margin-left: auto; }
+.mark-P { background: var(--mint); color: var(--mint-ink); }
+.mark-A { background: var(--rose); color: var(--danger); font-weight: 600; }
+.mark-WO { background: var(--sky); color: var(--sky-ink); font-weight: 600; }
+.presence-panel .presence-badge.mark-WO { display: inline-block; margin-top: 5px; }
+.monthly-attendance {
+  --number-width: 44px;
+  --name-width: 210px;
+  --week-height: 32px;
+  table-layout: fixed;
+  min-width: calc(var(--number-width) + var(--name-width) + var(--days) * 36px);
+  text-align: center;
+  background: var(--surface);
+}
+.monthly-attendance th, .monthly-attendance td {
+  width: 36px;
+  padding: 0;
+  height: 46px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.monthly-attendance col:first-child { width: var(--number-width); }
+.monthly-attendance col:nth-child(2) { width: var(--name-width); }
+.monthly-attendance colgroup[span] { width: 36px; }
+.monthly-attendance thead th { border-bottom: 2px solid var(--brand-edge); }
+.monthly-attendance .sheet-weeks th[scope="colgroup"] {
+  height: var(--week-height);
+  background: var(--section-surface);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  border-left: 2px solid var(--brand-edge);
+}
+.table-panel > .tablewrap > .monthly-attendance > thead .sheet-days th {
+  top: var(--week-height);
+  height: 44px;
+  border-top: 0;
+}
+.sheet-days small { display: block; font-size: 10px; font-weight: 500; margin-bottom: 2px; }
+.monthly-attendance .week-start { border-left: 2px solid var(--brand-edge); }
+.monthly-attendance thead th[aria-current] { background: var(--brand-fill); color: var(--ink); }
+.monthly-attendance tr:not(.sheet-days) > :nth-child(-n+2) {
+  position: sticky;
+  z-index: 1;
+  background: var(--surface);
+}
+.monthly-attendance tr:not(.sheet-days) > :first-child { left: 0; width: var(--number-width); }
+.monthly-attendance tr:not(.sheet-days) > :nth-child(2) {
+  left: var(--number-width);
+  width: var(--name-width);
+  padding: 6px 10px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.table-panel > .tablewrap > .monthly-attendance > thead th[rowspan] {
+  z-index: 3;
+  background: var(--table-head);
+}
+.monthly-attendance tbody th { border-top: 0; font-size: 13px; }
+.monthly-attendance tbody tr:hover > :nth-child(-n+2) { background: var(--row-hover); }
+.monthly-attendance .presence-muted { margin-top: 2px; font-weight: 400; }
+.sheet-mark { width: 100%; height: 100%; min-height: 36px; padding: 0; border-radius: 0; }
+.sheet-mark:hover, .sheet-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+@media (max-width: 600px) {
+  .monthly-attendance { --number-width: 34px; --name-width: 135px; }
+  .monthly-attendance tr:not(.sheet-days) > :nth-child(2) { padding-inline: 6px; }
+}
 .presence-file-actions { display: flex; gap: 9px; }
 .presence-file-actions > button { width: 36px; padding: 0; }
 .presence-caption { padding: 12px 18px; margin: 0; background: var(--field); color: var(--muted); font-size: 12px; line-height: 1.6; }

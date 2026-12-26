@@ -123,7 +123,7 @@ export default function CrudPage({ config, onExportAccess, canEditSales = false,
     { key: 'parents', label: 'Linked parents' },
     { key: 'status', label: 'Status' },
   ] : config.resource === 'promoters'
-    ? config.fields.filter(field => ['employeeCode','name','locationId','mobile','status'].includes(field.key))
+    ? config.fields.filter(field => ['employeeCode','name','locationId','mobile','weekOff','status'].includes(field.key))
     : config.resource === 'attendance'
       ? config.fields.filter(field => ['recordType','promoter','location','date','verifiedMinutes','status'].includes(field.key))
       : config.resource === 'locations'

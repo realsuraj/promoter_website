@@ -1,4 +1,5 @@
 export const BUSINESS_ZONE = 'Asia/Kolkata';
+export const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const dateKey = new Intl.DateTimeFormat('en-CA', {
   timeZone: BUSINESS_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
