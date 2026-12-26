@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Eye, LoaderCircle, RefreshCw, Settings, Trash2, X } from 'lucide-react';
+import { CalendarDays, Download, Eye, List, LoaderCircle, RefreshCw, Settings, Trash2, X } from 'lucide-react';
 import { recordReportExport, request } from '../core/api.js';
 import SqlImport from './SqlImport.jsx';
 import { DeletePhotoAction, PhotoImage } from './PromoterPhotosPage.jsx';
 import { BreakSettings, duration } from './PromoterBreaksPage.jsx';
 import RowActions from '../shared/RowActions.jsx';
 import { trackingSummary } from './trackingSummary.js';
+import { monthDays } from './fieldCalendar.js';
+import { businessDateKey as today, weekdays } from '../core/businessTime.js';
 
 const labels = {
   FULL_DAY:'Full day', HALF_DAY:'Half day', PARTIAL:'Partial', PUNCH_RECORDED:'Punch recorded', GPS_RECORDED:'GPS recorded',
@@ -17,7 +19,6 @@ const labels = {
   DEVICE_KIOSK_REPORTED:'Store coordinates reported', LOCATION_ASSIGNMENT_CHANGED:'Store assignment changed',
 };
 const label = value => labels[value] || String(value || 'Unknown').replaceAll('_',' ');
-const today = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date());
 const hours = minutes => Math.floor((minutes || 0)/60)+'h '+((minutes || 0)%60)+'m';
 const clock = (value,zone,showSeconds=false) => value ? new Intl.DateTimeFormat('en-IN',{
   timeZone:zone || 'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false,
@@ -215,11 +216,123 @@ function BreakSettingsDialog({promoters,onClose}) {
   </dialog>;
 }
 
+const weekday = date => weekdays[new Date(date).getUTCDay()];
+const hasPunch = row => Boolean(row?.firstPunchInAt || row?.lastPunchOutAt);
+
+function dailyAttendance(rows, promoters, from, to, promoterId) {
+  const people = new Map(promoters.map(person => [person.id, person]));
+  const existing = new Set(rows.map(row => row.promoterId + '/' + row.date));
+  const end = new Date(to);
+  const result = rows.map(row => ({
+    ...row, weekOff: people.get(row.promoterId)?.weekOff === weekday(row.date),
+  }));
+  for (const person of promoters) {
+    if (!person.weekOff || person.status !== 'Active' || (promoterId && person.id !== promoterId)) continue;
+    const date = new Date(from);
+    const offset = (weekdays.indexOf(person.weekOff) - date.getUTCDay() + 7) % 7;
+    date.setUTCDate(date.getUTCDate() + offset);
+    while (date <= end) {
+      const workDate = date.toISOString().slice(0, 10);
+      const id = person.id + '/' + workDate;
+      if (!existing.has(id)) {
+        result.push({
+          id, date: workDate, promoterId: person.id, promoter: person.name,
+          employeeCode: person.employeeCode, location: person.location, timezone: person.shiftTimezone,
+          weekOff: true, scheduledOnly: true,
+        });
+      }
+      date.setUTCDate(date.getUTCDate() + 7);
+    }
+  }
+  if (result.length > rows.length) {
+    result.sort((a, b) => b.date.localeCompare(a.date) || a.promoter.localeCompare(b.promoter));
+  }
+  return result;
+}
+
+function MonthlyAttendanceSheet({ weeks, promoters, rows, promoterId, query, onDetails }) {
+  const dates = weeks.flat();
+  const dayNames = new Map(dates.map(date => [date, weekday(date)]));
+  const weekStarts = new Set(weeks.map(week => week[0]));
+  const records = new Map(rows.map(row => [row.promoterId + '/' + row.date, row]));
+  const recordedIds = new Set(rows.map(row => row.promoterId));
+  const search = query.trim().toLowerCase();
+  const employees = promoters.filter(person =>
+    (!promoterId || person.id === promoterId) &&
+    (person.status === 'Active' || recordedIds.has(person.id) || person.id === promoterId) &&
+    [person.name, person.employeeCode, person.location].join(' ').toLowerCase().includes(search)
+  );
+  const currentDate = today();
+  return <div className="tablewrap" role="region" aria-label="Monthly attendance sheet" tabIndex={0}>
+    <table className="monthly-attendance" aria-label="Employee attendance by day" style={{'--days': dates.length}}>
+      <colgroup><col /><col /></colgroup>
+      {weeks.map(week => <colgroup key={week[0]} span={week.length} />)}
+      <thead>
+        <tr className="sheet-weeks">
+          <th scope="col" rowSpan={2}>No.</th>
+          <th scope="col" rowSpan={2}>Employee name</th>
+          {weeks.map((week, index) => {
+            const start = Number(week[0].slice(-2));
+            const end = Number(week.at(-1).slice(-2));
+            const range = start === end ? start : start + '–' + end;
+            return <th key={week[0]} scope="colgroup" colSpan={week.length}
+              title={`Week ${index + 1} · ${range} · Monday to Sunday`}>
+              {week.length < 3 ? 'W' + (index + 1) : `Week ${index + 1} · ${range}`}
+            </th>;
+          })}
+        </tr>
+        <tr className="sheet-days">
+          {weeks.map(week => week.map((date, day) => (
+            <th key={date} scope="col" className={day === 0 ? 'week-start' : undefined}
+              aria-current={date === currentDate ? 'date' : undefined}>
+              <small>{dayNames.get(date).slice(0, 3)}</small>
+              {Number(date.slice(-2))}
+            </th>
+          )))}
+        </tr>
+      </thead>
+      <tbody>
+        {employees.map((employee, index) => <tr key={employee.id}>
+          <td>{index + 1}</td>
+          <th scope="row">{employee.name}<small className="presence-muted">{employee.employeeCode}</small></th>
+          {dates.map(date => {
+            const row = records.get(employee.id + '/' + date);
+            const off = employee.weekOff === dayNames.get(date);
+            const edge = weekStarts.has(date) ? 'week-start' : '';
+            if (!hasPunch(row) && !off && date >= currentDate) return <td key={date} className={edge} />;
+            const mark = hasPunch(row) ? 'P' : off ? 'WO' : 'A';
+            const description = mark === 'P' ? (off ? 'Present on week off' : 'Present')
+              : off ? 'Week off' : 'Absent — no punch-in or punch-out';
+            const summary = employee.name + ', ' + date + ', ' + description;
+            if (!row) return <td key={date} className={'mark-' + mark + ' ' + edge} title={summary} aria-label={summary}>{mark}</td>;
+            return <td key={date} className={edge}><button type="button" className={'sheet-mark mark-' + mark}
+              title={summary + ' · ' + workDuration(row)}
+              aria-label={summary + '. View details'}
+              onClick={() => onDetails(row)}>{mark}</button></td>;
+          })}
+        </tr>)}
+        {!employees.length && <tr><td className="empty" colSpan={dates.length + 2}>No matching employees.</td></tr>}
+      </tbody>
+    </table>
+  </div>;
+}
+
 export default function PresencePage({ navigation }) {
   const [from,setFrom]=useState(today);
   const [to,setTo]=useState(today);
+  const [month,setMonth]=useState('');
+  const [loadedRange,setLoadedRange]=useState('');
+  const [rosterError,setRosterError]=useState('');
+  const calendar = month ? monthDays(...month.split('-').map(Number)) : [];
+  const weeks = Array.from({ length: calendar.length / 7 }, (_, index) =>
+    calendar.slice(index * 7, index * 7 + 7).filter(Boolean)
+  );
+  const rangeFrom = month ? weeks[0][0] : from;
+  const rangeTo = month ? weeks.at(-1).at(-1) : to;
   const [promoterId,setPromoterId]=useState('');
-  const [promoters,setPromoters]=useState([]);
+  const currentRange = new URLSearchParams({from:rangeFrom,to:rangeTo,...(promoterId ? {promoterId} : {})}).toString();
+  const [promoters,setPromoters]=useState(null);
+  const [rosterRevision,setRosterRevision]=useState(0);
   const [rows,setRows]=useState([]);
   const [breakError,setBreakError]=useState('');
   const [showBreakSettings,setShowBreakSettings]=useState(false);
@@ -240,9 +353,10 @@ export default function PresencePage({ navigation }) {
   const detailRequests=useRef(new Map());
   useEffect(() => {
     let active=true;
-    request('/admin/promoters').then(list => { if(active) setPromoters(list); }).catch(() => {});
+    request('/admin/promoters').then(list => { if(active) { setPromoters(list); setRosterError(''); } })
+      .catch(failure => { if(active) setRosterError(failure.message); });
     return () => { active=false; };
-  },[]);
+  },[month,rosterRevision]);
 
   const loadDetail=useCallback(async row => {
     if(detailRequests.current.has(row.id)) return detailRequests.current.get(row.id);
@@ -256,12 +370,11 @@ export default function PresencePage({ navigation }) {
 
   const load=useCallback(async (background=false) => {
     const version=++requestVersion.current;
-    if(!from || !to || from>to) { setError('Select a valid start and end date.');setLoading(false);return; }
+    if(!rangeFrom || !rangeTo || rangeFrom>rangeTo) { setError('Select a valid start and end date.');setLoading(false);return; }
     if(!background) setLoading(true);
     try {
-      const params=new URLSearchParams({from,to,...(promoterId ? {promoterId} : {})});
       const [attendance,breakReport]=await Promise.allSettled([
-        request('/admin/attendance?'+params),request('/admin/breaks?'+params)
+        request('/admin/attendance?'+currentRange),request('/admin/breaks?'+currentRange)
       ]);
       if(version!==requestVersion.current) return;
       if(attendance.status==='rejected') throw attendance.reason;
@@ -277,7 +390,7 @@ export default function PresencePage({ navigation }) {
       const list=attendance.value.map(row => ({...row,
         breaks:breakReport.status==='fulfilled' ? breaksByDay.get(row.id) ?? [] : null
       }));
-      setRows(list);setError('');setUpdated(new Date());
+      setRows(list);setLoadedRange(currentRange);setError('');setUpdated(new Date());
       const selected=list.find(row => row.id===selectedIdRef.current);
       if(selected) await loadDetail(selected);
       else if(selectedIdRef.current) {
@@ -286,7 +399,7 @@ export default function PresencePage({ navigation }) {
       }
     } catch(failure) { if(version===requestVersion.current) setError(failure.message); }
     finally { if(version===requestVersion.current) setLoading(false); }
-  },[from,to,promoterId,loadDetail]);
+  },[rangeFrom,rangeTo,currentRange,loadDetail]);
   useEffect(() => {
     let active=true;
     let timer;
@@ -297,7 +410,8 @@ export default function PresencePage({ navigation }) {
     void refresh(false);
     return () => { active=false;clearTimeout(timer);requestVersion.current++; };
   },[load]);
-  const visible=rows.filter(row => (row.promoter+' '+row.employeeCode+' '+row.location).toLowerCase().includes(query.trim().toLowerCase()));
+  const dailyRows = !month && currentRange === loadedRange ? dailyAttendance(rows, promoters ?? [], from, to, promoterId) : [];
+  const visible=dailyRows.filter(row => (row.promoter+' '+row.employeeCode+' '+row.location).toLowerCase().includes(query.trim().toLowerCase()));
   const selectedRow=rows.find(row => row.id===selectedId);
   function handleImport(result) {
     const latest = result.workDates?.at(-1);
@@ -362,11 +476,16 @@ export default function PresencePage({ navigation }) {
         'OT minutes','Hours of work (minutes)','Last punch-out UTC','First punch-in UTC','Store in seconds','Total break seconds']];
       const breaksByDay=new Map(visible.map(row => [row.id,row.breaks]));
       for (let offset=0;offset<visible.length;offset+=6) {
-        const days=await Promise.all(visible.slice(offset,offset+6).map(row =>
-          request(dayPath(row))));
+        const days=await Promise.all(visible.slice(offset,offset+6).map(async row =>
+          row.scheduledOnly ? row : { ...await request(dayPath(row)), weekOff: row.weekOff }));
         for (const day of days) {
           const identity=[day.id,day.date,day.promoter,day.employeeCode,day.location,day.timezone];
-          data.push(['attendance_day',...identity,label(day.dailyStatus),recordedMinutes(day),day.expectedMinutes,day.shiftStart,day.shiftEnd,
+          if (day.scheduledOnly) {
+            data.push(['week_off',null,...identity.slice(1),'Week off']);
+            continue;
+          }
+          const status = day.weekOff ? (hasPunch(day) ? 'Present on week off' : 'Week off') : label(day.dailyStatus);
+          data.push(['attendance_day',...identity,status,recordedMinutes(day),day.expectedMinutes,day.shiftStart,day.shiftEnd,
             ...Array(6).fill(null),day.overtimeMinutes,day.workMinutes,day.lastPunchOutAt,day.firstPunchInAt,
             day.kioskInSeconds,breakSeconds(breaksByDay.get(day.id))]);
           for (const interval of savedSlots(day)) {
@@ -399,63 +518,85 @@ export default function PresencePage({ navigation }) {
     finally { setExporting(false); }
   }
   return <>
-    <div className="pagehead"><div><h1>Employer</h1><p>Daily attendance, store time and breaks</p></div>
+    <div className="pagehead"><div><h1>Employer</h1><p>{month ? 'Monthly attendance sheet' : 'Daily attendance, store time and breaks'}</p></div>
       <button type="button" className="plain" aria-haspopup="dialog" onClick={() => setShowBreakSettings(true)}><Settings />Break types</button></div>
     {navigation}
     <section className="panel table-panel presence-panel">
       <div className="table-controls">
         <div className="toolbar presence-toolbar">
-          <label>From<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
-          <label>To<input type="date" value={to} onChange={event => setTo(event.target.value)} /></label>
+          {month ? <label>Month / year<input type="month" value={month} min="1900-01" max="9999-12"
+            onChange={event => { if (event.target.validity.valid && event.target.value) setMonth(event.target.value); }} /></label> : <>
+            <label>From<input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
+            <label>To<input type="date" value={to} onChange={event => setTo(event.target.value)} /></label>
+          </>}
           <label>Promoter<select value={promoterId} onChange={event => setPromoterId(event.target.value)}>
-            <option value="">All promoters</option>{promoters.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <button className="plain" onClick={() => void load()} disabled={loading}><RefreshCw />Refresh</button>
+            <option value="">All promoters</option>{promoters?.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <button className="plain" onClick={() => { setRosterRevision(value => value + 1); void load(); }} disabled={loading}><RefreshCw />Refresh</button>
+          <button type="button" className={month ? 'blue' : 'plain'} onClick={() => setMonth(month ? '' : (to || today()).slice(0,7))}>
+            {month ? <><List />Daily view</> : <><CalendarDays />Monthly sheet</>}
+          </button>
           <div className="spacer" />
           <input aria-label="Search attendance" placeholder="Search attendance…" value={query} onChange={event => setQuery(event.target.value)} />
-          <div className="presence-file-actions">
+          {!month && <div className="presence-file-actions">
             <SqlImport iconOnly onImported={handleImport} />
             <button type="button" className="blue" onClick={exportCsv}
               disabled={loading || exporting || !visible.length}
               aria-label="Export attendance" aria-busy={exporting} title={exporting ? 'Exporting…' : 'Export attendance'}>
               {exporting ? <LoaderCircle className="spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
             </button>
-          </div>
+          </div>}
         </div>
-        <p className="presence-caption">Punch-ins appear as soon as they sync. Hours of work update as GPS fixes arrive, from punch-in to the last saved fix in each session.
+        {month ? <div className="sheet-legend">
+          <span><b className="mark-P">P</b> Present</span>
+          <span><b className="mark-A">A</b> Absent — no punches</span>
+          <span><b className="mark-WO">WO</b> Week off</span>
+          <span>Upcoming workdays stay blank until a punch is recorded</span>
+          <span>Click a mark for details</span>
+          {updated && currentRange === loadedRange && <span>Updated {updated.toLocaleTimeString()}</span>}
+        </div> : <p className="presence-caption">Punch-ins appear as soon as they sync. Hours of work update as GPS fixes arrive, from punch-in to the last saved fix in each session.
           {updated && <span> Updated {updated.toLocaleTimeString()} · refreshes every {refreshInterval/1000} seconds</span>}</p>
+        }
+        {rosterError && <p className="error" role="alert">Could not load employees. {rosterError}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {deleteError && <p className="error" role="alert">{deleteError}</p>}
         {deleteNotice && <p className="presence-caption" role="status">{deleteNotice}</p>}
         {breakError && <p className="error" role="alert">Could not load break records. {breakError}</p>}
       </div>
+      {month ? (currentRange === loadedRange && promoters && !rosterError ?
+        <MonthlyAttendanceSheet weeks={weeks} promoters={promoters} rows={rows} promoterId={promoterId} query={query} onDetails={showDetails} />
+        : !error && !rosterError && <p className="empty" role="status">Loading monthly attendance…</p>) :
       <div className="tablewrap" role="region" aria-label="Attendance table" tabIndex={0}><table>
         <thead><tr><th>Attendance photos</th><th>Date</th><th>Promoter</th><th>Store name</th><th>Store in time</th><th>Hours of work</th><th>Total break duration</th><th>Actions</th></tr></thead>
         <tbody>{visible.map(row => {
           const detailsLabel = `More options for ${row.promoter} on ${row.date}`;
           return <tr key={row.id}><td><AttendancePhotos row={row} onOpen={setSelectedPhoto} /></td>
-            <td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small></td>
-            <td>{row.location || 'No store assigned'}</td><td><strong>{duration(row.kioskInSeconds)}</strong></td>
-            <td><strong>{workDuration(row)}</strong></td>
-            <td><strong>{duration(breakSeconds(row.breaks))}</strong>
-              {row.breaks?.some(record => !record.entry.endedAt) && <small className="presence-muted">In progress</small>}</td>
-            <td><RowActions label={detailsLabel} items={[
-              { label: 'View details', icon: Eye, onSelect: () => showDetails(row) },
-              {
-                label: deletingId === row.id ? 'Deleting attendance…' : 'Delete attendance',
-                icon: Trash2,
-                disabled: deletingId !== null,
-                onSelect: () => void deleteAttendance(row),
-              },
-            ]} /></td>
+            <td>{row.date}</td><td><strong>{row.promoter}</strong><small className="presence-muted">{row.employeeCode}</small>
+              {row.weekOff && <span className="presence-badge mark-WO">{hasPunch(row) ? 'Present on week off' : 'Week off'}</span>}</td>
+            <td>{row.location || 'No store assigned'}</td>
+            {row.scheduledOnly ? <><td>—</td><td>—</td><td>—</td><td>—</td></> : <>
+              <td><strong>{duration(row.kioskInSeconds)}</strong></td>
+              <td><strong>{workDuration(row)}</strong></td>
+              <td><strong>{duration(breakSeconds(row.breaks))}</strong>
+                {row.breaks?.some(record => !record.entry.endedAt) && <small className="presence-muted">In progress</small>}</td>
+              <td><RowActions label={detailsLabel} items={[
+                { label: 'View details', icon: Eye, onSelect: () => showDetails(row) },
+                {
+                  label: deletingId === row.id ? 'Deleting attendance…' : 'Delete attendance',
+                  icon: Trash2,
+                  disabled: deletingId !== null,
+                  onSelect: () => void deleteAttendance(row),
+                },
+              ]} /></td>
+            </>}
           </tr>;
         })}
         {!visible.length && <tr><td colSpan="8" className="empty">{loading ? 'Loading attendance…' : 'No attendance records for these dates.'}</td></tr>}
         </tbody>
-      </table></div>
+      </table></div>}
     </section>
     {selectedRow && <AttendanceDetailsDialog key={selectedRow.id} row={selectedRow} day={details[selectedRow.id]}
-      error={detailErrors[selectedRow.id]} promoters={promoters} onClose={closeDetails} />}
-    {showBreakSettings && <BreakSettingsDialog promoters={promoters} onClose={() => setShowBreakSettings(false)} />}
+      error={detailErrors[selectedRow.id]} promoters={promoters ?? []} onClose={closeDetails} />}
+    {showBreakSettings && <BreakSettingsDialog promoters={promoters ?? []} onClose={() => setShowBreakSettings(false)} />}
     {selectedPhoto && <PunchPhotoDialog photo={selectedPhoto} onClose={() => setSelectedPhoto(null)}
       onDeleted={removeAttendancePhoto} />}
   </>;
