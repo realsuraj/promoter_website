@@ -17,6 +17,33 @@ function duration(seconds) {
 
 const totalDuration = ({ inside, outside, missing }) => inside + outside + missing;
 
+function AttendanceBreakdown({ group, preview = false }) {
+  const entries = group.entries.filter(entry => entry.values);
+  const visible = preview ? entries.slice(0, 4) : entries;
+  const date = reportDate.formatRange(dayDate(group.first), dayDate(group.last));
+  return <div className="attendance-breakdown">
+    <strong>{date}</strong>
+    {visible.length ? <table aria-label={`Store time for ${date}`}>
+      <thead><tr>
+        <th scope="col">Promoter</th>
+        <th scope="col">Inside store</th>
+        <th scope="col">Outside store</th>
+        <th scope="col">GPS gaps</th>
+        <th scope="col">Total</th>
+      </tr></thead>
+      <tbody>{visible.map(({ person, values }) => <tr key={person.id}>
+        <th scope="row"><span><i style={{ background: person.color }} aria-hidden="true" />{person.name}</span></th>
+        <td>{duration(values.inside)}</td>
+        <td>{duration(values.outside)}</td>
+        <td>{duration(values.missing)}</td>
+        <td>{duration(totalDuration(values))}</td>
+      </tr>)}</tbody>
+    </table> : <p>No recorded time for this period.</p>}
+    {entries.length > visible.length && <small>+{entries.length - visible.length} more · Select the date to see everyone</small>}
+    {!preview && visible.length > 0 && <small>GPS gaps are time during completed punches with no usable store location.</small>}
+  </div>;
+}
+
 export function KioskInKpi({ presence, unavailable }) {
   const total = presence ? presence.kioskInSeconds + presence.kioskOutSeconds : 0;
   return <section className="panel dashboard-kpi sky">
@@ -56,12 +83,12 @@ function KioskTimeTrend({ buckets, gpsByPromoter, promoters, colorFor }) {
   const ticks = attendanceTicks(peak);
   const max = ticks[0];
   const picked = groups.find(group => group.first === selected);
-  const active = groups.find(group => group.first === (hovered ?? selected));
+  const active = hovered === selected ? null : groups.find(group => group.first === hovered);
   const grouped = groups.some(group => group.first !== group.last);
   const groupDate = group => shortDate.formatRange(dayDate(group.first), dayDate(group.last));
   const describeTime = values => values
-    ? 'In ' + duration(values.inside) + ', Out ' + duration(values.outside) +
-      ', GPS unavailable ' + duration(values.missing) + ', Total ' + duration(totalDuration(values))
+    ? 'Inside store ' + duration(values.inside) + ', Outside store ' + duration(values.outside) +
+      ', GPS gaps ' + duration(values.missing) + ', Total ' + duration(totalDuration(values))
     : 'No recorded time';
 
   useEffect(() => {
@@ -97,12 +124,8 @@ function KioskTimeTrend({ buckets, gpsByPromoter, promoters, colorFor }) {
 
   return <div className="dashboard-grouped-frame dashboard-attendance-frame">
     <div className="dashboard-product-chart" ref={chartRef}>
-    {active?.entries.some(({ values }) => values) && <div className="dashboard-product-hover-values" ref={tooltipRef} aria-live="polite">
-      {active.entries.filter(({ values }) => values).map(({ person, values }) => <React.Fragment key={person.id}>
-        <span style={{ color: person.color }}><i aria-hidden="true" /><b>{person.name.trim().split(/\s+/)[0]} · In {duration(values.inside)}</b></span>
-        {values.outside > 0 && <span style={{ color: person.color }}><i className="dashboard-attendance-out" aria-hidden="true" /><b>Out {duration(values.outside)}</b></span>}
-        {values.missing > 0 && <span className="dashboard-attendance-gap-label"><i className="dashboard-attendance-unavailable" aria-hidden="true" /><b>GPS {duration(values.missing)}</b></span>}
-      </React.Fragment>)}
+    {active && <div className="dashboard-product-hover-values attendance-preview" ref={tooltipRef} aria-live="polite">
+      <AttendanceBreakdown group={active} preview />
     </div>}
     <div className="dashboard-trend-scroll" role="region" aria-label="Promoter store attendance stacked bar chart" tabIndex={0}>
       <div className="dashboard-chart dashboard-grouped-plot">
@@ -154,17 +177,11 @@ function KioskTimeTrend({ buckets, gpsByPromoter, promoters, colorFor }) {
       <div>
         <span><i className="dashboard-attendance-in-key" />Inside store</span>
         <span><i className="dashboard-attendance-out" />Outside store</span>
-        <span><i className="dashboard-attendance-unavailable" />GPS unavailable</span>
+        <span><i className="dashboard-attendance-unavailable" />GPS gaps</span>
       </div>
     </div>
     {picked && <div className="dashboard-attendance-details" aria-live="polite">
-      <strong>{groupDate(picked)}</strong>
-      <div>
-        {picked.entries.map(({ person, values }) => <span key={person.id}>
-          <strong>{person.name}</strong>
-          <small>{describeTime(values)}</small>
-        </span>)}
-      </div>
+      <AttendanceBreakdown group={picked} />
     </div>}
   </div>;
 }
@@ -175,7 +192,7 @@ export default function KioskPresenceCharts({ presence, unavailable, colorFor })
 
   return <section className="panel dashboard-panel dashboard-kiosk-panel dashboard-paired-chart">
     <header className="dashboard-panel-heading">
-      <div><h2>Kiosk time and GPS gaps</h2><p>Tracking breakdown per promoter</p></div>
+      <div><h2>Kiosk time and GPS gaps</h2><p>Select a date to see each promoter’s time breakdown.</p></div>
       {presence?.buckets.length > 0 && <span className="dashboard-attendance-period">
         <CalendarDays size={15} aria-hidden="true" />
         {reportDate.formatRange(dayDate(presence.buckets[0].first), dayDate(presence.buckets.at(-1).last))}
