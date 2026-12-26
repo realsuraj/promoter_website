@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Filter, RefreshCw, Upload } from 'lucide-react';
 import { financeApi } from '../core/api.js';
+import { financeImportError, importFinanceFile } from './financeImportClient.js';
 import './finance.css';
 
 const dimensions = { brand: 'Brand', city: 'City', region: 'Region', state: 'State',
@@ -16,7 +17,7 @@ const columns = { source_name: 'Source.Name', transaction_date: 'DATE', party_na
   alt_quantity: 'ALT. QUANTITY', rate: 'RATE', value: 'VALUE', voucher_type: 'VOUCHER TYPE',
   voucher_no: 'VOUCHER NO.', ledger: 'LEDGER', sku: 'SKU', brand: 'Brand', city: 'City', region: 'Region', state: 'State' };
 const exactFilters = new Set(['brand', 'city', 'region', 'state', 'party_code', 'item_code', 'voucher_no', 'sku']);
-const statuses = { QUEUED: 'Pending', COMPLETED: 'Completed', FAILED: 'Failed' };
+const statuses = { RECEIVING: 'Receiving rows', QUEUED: 'Pending', COMPLETED: 'Completed', FAILED: 'Failed' };
 const timeFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 const numberFormat = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 18 });
 const number = value => numberFormat.format(value ?? '0');
@@ -103,24 +104,19 @@ export default function FinancePage() {
     setUploading(true);
     setUploadErrors([]);
     for (const file of files) {
-      if (file.size > 512 * 1024 * 1024) {
-        errors.push(file.name + ' exceeds 512 MiB.');
-        continue;
-      }
-      setUploadNotice('Uploading ' + file.name + '…');
       try {
-        await financeApi.upload(file);
+        await importFinanceFile(file, setUploadNotice);
         queued++;
         setHistoryRevision(value => value + 1);
       } catch (error) {
-        errors.push(file.name + ' — ' + error.message);
+        errors.push(file.name + ' — ' + financeImportError(error));
       }
     }
     input.value = '';
     setFiles([]);
     setUploading(false);
     setUploadErrors(errors);
-    setUploadNotice(queued ? queued + (queued === 1 ? ' file queued.' : ' files queued.') : '');
+    setUploadNotice(queued ? queued + (queued === 1 ? ' import queued.' : ' imports queued.') : '');
   }
 
   function apply(next) {
@@ -140,11 +136,12 @@ export default function FinancePage() {
     <div className="pagehead"><h1 id="finance-title">Finance records</h1></div>
     <details className="panel finance-import" aria-labelledby="finance-import-title">
       <summary id="finance-import-title">Import data</summary>
-      <p>Upload XLSX or UTF-8 CSV with all 18 headers. Each file can contain up to 1 crore rows and 512 MiB. Total capacity is 5 crore rows.</p>
+      <p>Choose an XLSX or UTF-8 CSV file with all 18 headers. This browser reads the file and sends only the extracted rows for saving. Keep this tab open until the import is queued.</p>
+      <p>Up to 1 crore rows and 512 MiB per file. Total capacity is 5 crore rows.</p>
       <form className="toolbar" onSubmit={upload}>
         <label>Files<input type="file" name="files" accept=".xlsx,.csv" multiple disabled={uploading}
           onChange={event => setFiles([...event.target.files])} /></label>
-        <button className="green" disabled={uploading || !files.length}><Upload />Import files</button>
+        <button className="green" disabled={uploading || !files.length}><Upload />Import rows</button>
       </form>
       {uploadNotice && <p role="status">{uploadNotice}</p>}
       {uploadErrors.length > 0 && <ul className="error" role="alert">{uploadErrors.map((message, index) => <li key={index}>{message}</li>)}</ul>}
